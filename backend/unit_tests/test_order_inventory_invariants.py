@@ -1338,14 +1338,21 @@ async def test_bundle_correction_uses_original_components_after_recipe_changes(d
 
 
 @pytest.mark.asyncio
-async def test_correction_changes_customer_and_reconciles_both_accounts(database):
+@pytest.mark.parametrize("customer_choice", ["existing_id", "existing_phone", "new_phone"])
+async def test_correction_changes_customer_and_reconciles_both_accounts(database, customer_choice, monkeypatch):
+    from api.v1.sale_corrections import customer_by_phone
+
     cashier_id, admin_id, old_customer_id, new_customer_id, warehouse_id, product_id, unit_id = [uuid4() for _ in range(7)]
+    phone = "01012345678"
+    original_phone = "01112345678"
     async with database() as db:
         cashier = User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS, is_active=True, is_deleted=False)
         admin = User(id=admin_id, role=RoleEnum.ADMIN, is_active=True, is_deleted=False)
-        db.add_all([cashier, admin, Customer(id=old_customer_id, name="Old", credit_limit=500),
-                    Customer(id=new_customer_id, name="New", credit_limit=500), Warehouse(id=warehouse_id, name="Customer change"),
+        db.add_all([cashier, admin, Customer(id=old_customer_id, name="Old", phone=original_phone, credit_limit=500),
+                    Warehouse(id=warehouse_id, name="Customer change"),
                     Product(id=product_id, sku="CORR-CUSTOMER", name_en="Item", name_ar="صنف", base_unit="Piece", cost=10)])
+        if customer_choice != "new_phone":
+            db.add(Customer(id=new_customer_id, name="New", phone=phone, credit_limit=500))
         await db.flush()
         db.add_all([CashShift(user_id=cashier_id, opening_cash=0, status="OPEN"),
                     ProductUnit(id=unit_id, product_id=product_id, unit_name="Piece", conversion_factor=1),
@@ -1354,22 +1361,73 @@ async def test_correction_changes_customer_and_reconciles_both_accounts(database
         await db.commit()
         sale = await OrderService.create_order(db, OrderCreate(request_id=uuid4(), warehouse_id=warehouse_id, customer_id=old_customer_id,
             items=[{"product_id": product_id, "unit_id": unit_id, "quantity": 2}]), cashier_id)
-        proposal = CorrectionProposal(request_id=uuid4(), warehouse_id=warehouse_id, customer_id=new_customer_id, items=[{
+        customer_data = {"customer_id": new_customer_id}
+        if customer_choice == "new_phone":
+            assert (await customer_by_phone(phone, db, cashier))["customer"] is None
+            customer_data = {"customer_phone": phone, "new_customer_name": "  New  "}
+        elif customer_choice == "existing_phone":
+            match = await customer_by_phone(phone, db, cashier)
+            assert match["customer"]["id"] == str(new_customer_id)
+            duplicate = Customer(name="Duplicate", phone=phone)
+            db.add(duplicate)
+            await db.flush()
+            with pytest.raises(HTTPException) as conflict:
+                await customer_by_phone(phone, db, cashier)
+            assert conflict.value.status_code == 409
+            await db.delete(duplicate)
+            await db.commit()
+            customer_data["customer_phone"] = phone
+        proposal = CorrectionProposal(request_id=uuid4(), warehouse_id=warehouse_id, **customer_data, items=[{
             "product_id": product_id, "unit_id": unit_id, "quantity": 2, "price_level": "Retail", "original_item_id": sale["items"][0]["id"],
         }])
         request = await create_correction_request(db, sale["id"], proposal, cashier)
+        request_id = request.id
         await review_correction_request(db, request.id, admin)
         await db.commit()
         quote = await preview_correction_settlement(db, request.id, cashier)
         assert quote["customer_changed"] is True
         assert quote["adjustments"] == [{"kind": "REFUND", "method": "Cash", "amount": "60.00"},
                                          {"kind": "SALE", "method": "Cash", "amount": "60.00"}]
-        applied = await apply_correction_settlement(db, request.id, cashier, confirmed=True, fingerprint=quote["fingerprint"])
+        assert quote["corrected_customer_name"] == "New"
+        if customer_choice == "new_phone":
+            assert (await customer_by_phone(phone, db, cashier))["customer"] is None
+            claimed_customer = Customer(name="Registered meanwhile", phone=phone)
+            db.add(claimed_customer)
+            await db.flush()
+            claimed_id = claimed_customer.id
+            await db.commit()
+            with pytest.raises(ValueError, match="customer for this phone has changed"):
+                await apply_correction_settlement(db, request_id, cashier, confirmed=True, fingerprint=quote["fingerprint"])
+            assert (await customer_by_phone(phone, db, None))["customer"]["id"] == str(claimed_id)
+            await db.delete(await db.get(Customer, claimed_id))
+            await db.commit()
+            cashier = await db.get(User, cashier_id)
+
+            async def fail_after_customer_creation(*args, **kwargs):
+                raise ValueError("Test rollback")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(ReturnService, "_process_once", fail_after_customer_creation)
+                with pytest.raises(ValueError, match="Test rollback"):
+                    await apply_correction_settlement(db, request_id, cashier, confirmed=True, fingerprint=quote["fingerprint"])
+            assert (await customer_by_phone(phone, db, None))["customer"] is None
+            cashier = await db.get(User, cashier_id)
+            admin = await db.get(User, admin_id)
+        applied = await apply_correction_settlement(db, request_id, cashier, confirmed=True, fingerprint=quote["fingerprint"])
         await db.commit()
         assert applied.status == "APPLIED"
+        if customer_choice == "new_phone":
+            new_customer_id = (await db.execute(select(Customer.id).where(Customer.phone == phone))).scalar_one()
+            replay = await apply_correction_settlement(db, request_id, cashier, confirmed=True, fingerprint=quote["fingerprint"])
+            assert replay.corrected_order_id == applied.corrected_order_id
+            assert (await db.execute(select(Customer.id).where(Customer.phone == phone))).scalar_one() == new_customer_id
+        corrected_invoice = await get_order_quotation(applied.corrected_order_id, db, cashier)
+        assert corrected_invoice["customer_id"] == new_customer_id
+        assert corrected_invoice["customer_phone"] == phone
         old = (await db.execute(select(Customer).where(Customer.id == old_customer_id).execution_options(populate_existing=True))).scalar_one()
         new = (await db.execute(select(Customer).where(Customer.id == new_customer_id).execution_options(populate_existing=True))).scalar_one()
         assert old.total_purchases == 0 and old.purchase_count == 0
+        assert old.phone == original_phone
         assert new.total_purchases == 60 and new.purchase_count == 1
         old_statement = await customer_statement(old_customer_id, db, admin)
         new_statement = await customer_statement(new_customer_id, db, admin)

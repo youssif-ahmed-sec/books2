@@ -3,6 +3,7 @@
 import { notifyError } from "@/lib/notifications";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { fetchApi } from "@/lib/api";
 import { pricesFromMargins, type PriceMargins, type TierPrices } from "@/lib/pricing";
@@ -404,20 +405,22 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
     }
   };
 
-  return (
+  if (!hydrated) return null;
+
+  return createPortal(
     <>
       {printProduct && <BarcodePrintDialog productName={printProduct.name} units={printProduct.units} onClose={onClose}
         quantityHint="تم حفظ المنتج. إذا تعذرت الطباعة، أعد المحاولة هنا دون حفظه مرة أخرى." />}
       {/* Backdrop */}
       <div
-        className="motion-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-[60]"
+        className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[100]"
         onClick={onClose}
       />
 
       {/* Slide-over Panel */}
-      <aside className="add-product-panel product-editor-panel fixed top-0 bottom-0 left-0 w-full max-w-[1180px] bg-surface-container-lowest z-[70] shadow-[0_0_80px_rgba(0,0,0,0.8)] flex flex-col animate-slide-in-left border-r border-white/10">
+      <aside className="add-product-panel product-editor-panel fixed top-0 bottom-0 left-0 w-full max-w-[1180px] bg-[var(--color-surface-container-lowest)] z-[105] shadow-[0_0_80px_rgba(0,0,0,0.8)] flex flex-col animate-slide-in-left border-r border-white/10">
         {/* Header */}
-        <header className="px-5 py-5 sm:px-8 xl:px-12 xl:py-6 flex justify-between items-center border-b border-white/5 bg-surface-container-lowest/50 backdrop-blur-md sticky top-0 z-10">
+        <header className="px-5 py-5 sm:px-8 xl:px-12 xl:py-6 flex justify-between items-center border-b border-white/10 bg-[var(--color-surface-container-lowest)] sticky top-0 z-10">
           <div>
             <h2 className="text-2xl font-bold text-[#e5e2e1] leading-tight">إضافة منتج</h2>
           </div>
@@ -715,10 +718,10 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
 
             <div className="product-units-scroll bg-surface-container-low rounded-2xl border border-white/5 overflow-hidden">
               <table className="product-units-table w-full">
-                <thead>
-                  <tr className="bg-white/5">
-                    {["نوع الوحدة", "عامل التحويل", "باركود الوحدة (اختياري)", "كمية المخزون", "إجراءات"].map((h) => (
-                      <th key={h} className="px-6 py-4 text-sm font-bold text-[#e2bfb0] whitespace-nowrap">
+                <thead className="app-table-head">
+                  <tr>
+                    {["نوع الوحدة", "عامل التحويل", "باركود الوحدة · اختياري", "كمية المخزون", "إجراءات"].map((h) => (
+                      <th key={h} className="px-6 py-4 text-sm font-bold whitespace-nowrap">
                         {h}
                       </th>
                     ))}
@@ -997,7 +1000,7 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
         </div>
 
         {/* Footer Actions */}
-        <footer className="px-5 py-5 sm:px-8 xl:px-12 bg-surface-container-lowest/80 backdrop-blur-xl border-t border-white/5 flex flex-wrap items-center gap-3 sticky bottom-0">
+        <footer className="px-5 py-5 sm:px-8 xl:px-12 bg-[var(--color-surface-container-lowest)] border-t border-white/10 flex flex-wrap items-center gap-3 sticky bottom-0 z-10">
           <button
             type="button"
             onClick={() => handleSave(false)}
@@ -1029,8 +1032,8 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
 
       {/* New Unit Dialog */}
       {showNewUnitDialog && (
-        <div className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-          <div className="motion-dialog bg-surface-container-low rounded-3xl border border-white/10 p-8 w-full max-w-md shadow-2xl">
+        <div className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[115] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="إضافة وحدة جديدة بالكامل">
+          <div className="motion-dialog app-dialog-surface bg-[var(--color-surface-container-low)] rounded-3xl border border-white/10 p-8 w-full max-w-md shadow-2xl">
             <h3 className="text-2xl font-bold mb-6">إضافة وحدة جديدة بالكامل</h3>
             <div className="space-y-4">
               <div>
@@ -1071,6 +1074,7 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body
   );
 }

@@ -50,8 +50,8 @@ export default function StockQuantityDialog({ productId, unit, approvalRequired,
     finally { setBusy(false); }
   }
 
-  return createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تعديل كمية المنتج">
-    <div className="motion-dialog app-panel w-full max-w-md space-y-4 p-6">
+  return createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تعديل كمية المنتج">
+    <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-4 p-6">
       <h2 className="text-lg font-bold">تعديل كمية المنتج</h2>
       {loading ? <p className="app-muted">جارٍ تحميل الرصيد...</p> : <>
         {warehouses.length !== 1 && <label className="block text-sm">المخزن<select className="app-field mt-2 w-full" value={warehouse} onChange={event => setWarehouse(event.target.value)}><option value="">اختر المخزن</option>{warehouses.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}</select></label>}

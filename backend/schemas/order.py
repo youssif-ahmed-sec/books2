@@ -57,12 +57,15 @@ class OrderCreate(BaseModel):
             raise ValueError("POS orders must be delivered or closed because stock is deducted immediately")
         return value
 
+    def _has_customer(self) -> bool:
+        return self.customer_id is not None
+
     @model_validator(mode="after")
     def validate_deferred_collection(self):
         if self.source != "Delivery" and self.shipping_cost != 0:
             raise ValueError("Delivery fees apply only to delivery sales")
         if self.payment_method == "Deferred Payment":
-            if self.customer_id is None:
+            if not self._has_customer():
                 raise ValueError("Deferred payment requires a registered customer")
             if self.amount_received is None:
                 raise ValueError("Enter the amount received, including zero for full credit")

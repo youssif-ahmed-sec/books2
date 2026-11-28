@@ -1,8 +1,9 @@
 "use client";
 
-import { notifyError } from "@/lib/notifications";
+import { notifyError, notifySuccess } from "@/lib/notifications";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { openWhatsApp } from "@/lib/whatsapp";
@@ -21,6 +22,7 @@ import { formatCurrency } from "@/lib/formatters";
 import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot";
 import { emptyBarcodeScanCapture, englishBarcodeFromArabicLayout, englishBarcodeFromScan, recordBarcodeScanKey } from "@/lib/barcodeScanner";
 import { TopNavSearchPortal } from "@/lib/topNavSearchPortal";
+import { useHydrated } from "@/lib/useHydrated";
 
 interface CheckoutPayload {
   warehouse_id: string;
@@ -250,6 +252,7 @@ export default function POSPage() {
   const [reviewingCart, setReviewingCart] = useState(false);
   const [cartReviewError, setCartReviewError] = useState("");
   const [availablePriceLevels, setAvailablePriceLevels] = useState<{value: string, label: string}[]>([]);
+  const hydrated = useHydrated();
   const [customers, setCustomers] = useState<PosCustomer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -264,6 +267,8 @@ export default function POSPage() {
   const [lookupRetry, setLookupRetry] = useState(0);
   const customerLookupSequence = useRef(0);
   const [savingCustomer, setSavingCustomer] = useState(false);
+  const [editingFoundCustomer, setEditingFoundCustomer] = useState(false);
+  const [updatingCustomer, setUpdatingCustomer] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [cashierName, setCashierName] = useState("");
   const [discountPercentInput, setDiscountPercentInput] = useState("");
@@ -426,7 +431,7 @@ export default function POSPage() {
     if (!persistHeld([held, ...heldCarts])) return;
     setCart([]); cartRef.current = []; checkoutRequest.current = null;
     setSelectedCustomer(""); setSaleCustomerName(""); setCustomerName(""); setCustomerPhone("");
-    setCustomerAddress(""); setCustomerType("Retail Customer"); setCustomerLookup("idle");
+    setCustomerAddress(""); setCustomerType("Retail Customer"); setCustomerLookup("idle"); setEditingFoundCustomer(false);
     setDiscountPercentInput(""); setDiscountFixedInput(""); setCashReceived(""); setExpectedCollectionMethod(""); setNextDueDate("");
     setIsCreditSale(false); setIsDelivery(false); setDeliveryFee(""); setPaymentMethod("Cash"); setCheckoutError(""); setCartReviewError("");
     searchInput.current?.focus();
@@ -674,6 +679,32 @@ export default function POSPage() {
       setCustomerAddress(address); setNewAddress(""); setAddingAddress(false);
     } catch (error) { setCustomerSaveError(errorMessage(error, "تعذر حفظ العنوان.")); }
     finally { setSavingAddress(false); }
+  };
+
+  const saveFoundCustomerEdits = async () => {
+    if (!selectedCustomer || updatingCustomer || isProcessing) return;
+    const cleanName = customerName.trim();
+    if (cleanName.length < 2) {
+      setCustomerSaveError("اسم العميل يجب أن يكون حرفين على الأقل");
+      return;
+    }
+    setUpdatingCustomer(true);
+    setCustomerSaveError("");
+    try {
+      const updated = await fetchApi(`/customers/${selectedCustomer}`, {
+        method: "PUT",
+        body: JSON.stringify({ name: cleanName, customer_type: customerType }),
+        silentErrors: true,
+      }) as PosCustomer;
+      setCustomers(previous => previous.map(customer => customer.id === updated.id ? updated : customer));
+      applyCustomerPrice(updated);
+      setEditingFoundCustomer(false);
+      notifySuccess("تم تحديث بيانات العميل");
+    } catch (error) {
+      setCustomerSaveError(errorMessage(error, "تعذر تحديث بيانات العميل"));
+    } finally {
+      setUpdatingCustomer(false);
+    }
   };
 
   const addToCart = useCallback((product: Product, selectedUnitId: string, selectedPriceLevel: string): boolean => {
@@ -989,7 +1020,7 @@ export default function POSPage() {
   const walletFeeCents = paymentMethod === "Wallet" ? Math.round((isCreditSale ? receivedCents : baseTotalCents) / 100) : 0;
   const walletFee = walletFeeCents / 100;
   const totalAmount = (baseTotalCents + walletFeeCents) / 100;
-  const checkoutBlock = savingCustomer ? "جارٍ حفظ العميل" : !referenceReady || !draftReady ? "جارٍ تحميل بيانات البيع" : referenceError || (!warehouseId ? "اختر مخزن البيع" :
+  const checkoutBlock = savingCustomer || updatingCustomer ? "جارٍ حفظ العميل" : !referenceReady || !draftReady ? "جارٍ تحميل بيانات البيع" : referenceError || (!warehouseId ? "اختر مخزن البيع" :
     cart.length === 0 ? "أضف صنفًا إلى السلة" :
     !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100 || Math.abs(discountPercent * 100 - Math.round(discountPercent * 100)) > 1e-6 ? "راجع نسبة الخصم من 0 إلى 100 (رقمان بعد الفاصلة كحد أقصى)" :
     !Number.isFinite(discountFixed) || discountFixed < 0 || Math.abs(discountFixed * 100 - Math.round(discountFixed * 100)) > 1e-6 ? "راجع قيمة الخصم الثابت (رقمان بعد الفاصلة كحد أقصى)" :
@@ -1069,7 +1100,7 @@ export default function POSPage() {
     setSelectedCustomer(""); setCustomerName(""); setCustomerPhone(""); setCustomerAddress("");
     setNewAddress(""); setAddingAddress(false);
     catalogCache.current = null; completeCatalogCache.current = null; setCatalogRefresh(value => value + 1);
-    setCustomerType("Retail Customer"); setCustomerLookup("idle"); setPaymentMethod("Cash");
+    setCustomerType("Retail Customer"); setCustomerLookup("idle"); setEditingFoundCustomer(false); setPaymentMethod("Cash");
     window.requestAnimationFrame(() => searchInput.current?.focus());
     latestPrintOrder.current = res.id;
     if (!printNow) {
@@ -1085,7 +1116,7 @@ export default function POSPage() {
   };
 
   const handleCheckout = async (retry?: PendingCheckout) => {
-    if (isProcessing || reviewingCart || (!retry && (checkoutBlock || pendingCheckout))) return;
+    if (isProcessing || reviewingCart || updatingCustomer || (!retry && (checkoutBlock || pendingCheckout))) return;
     let submitted: PendingCheckout | null = null;
     let requestSent = false;
     try {
@@ -1303,19 +1334,61 @@ export default function POSPage() {
                       const price = item.availableUnits.find(unit => unit.id === item.unitId)?.prices.find(candidate => candidate.price_level === "Retail");
                       return price ? { ...item, priceLevel: "Retail", unitPrice: item.isBundle ? item.unitPrice : Number(price.price), totalPrice: item.quantity * (item.isBundle ? item.unitPrice : Number(price.price)) } : item;
                     }));
-                    setCustomerPhone(phone); setSelectedCustomer(""); setCustomerLookup("idle"); setCustomerSaveError("");
+                    setCustomerPhone(phone); setSelectedCustomer(""); setCustomerLookup("idle"); setEditingFoundCustomer(false); setCustomerSaveError("");
                     setCustomerName(""); setSaleCustomerName(""); setCustomerAddress(""); setCustomerType("Retail Customer");
                     setNewAddress(""); setAddingAddress(false);
-                  }} autoComplete="tel" maxLength={11} disabled={savingCustomer || isProcessing} />
+                  }} autoComplete="tel" maxLength={11} disabled={savingCustomer || updatingCustomer || isProcessing} />
               </label>
               {customerLookup === "searching" && <span className="app-muted text-xs">جارٍ البحث عن الرقم...</span>}
-              {customerLookup === "found" && <span className="text-xs text-emerald-400">العميل مسجل وتم اختياره</span>}
+              {customerLookup === "found" && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-emerald-400">العميل مسجل وتم اختياره</span>
+                  {!editingFoundCustomer ? (
+                    <button
+                      type="button"
+                      disabled={savingCustomer || updatingCustomer || isProcessing}
+                      onClick={() => { setEditingFoundCustomer(true); setCustomerSaveError(""); }}
+                      className="text-xs font-bold text-primary hover:underline disabled:opacity-50"
+                    >
+                      تعديل البيانات
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingCustomer || isProcessing}
+                        onClick={() => void saveFoundCustomerEdits()}
+                        className="text-xs font-bold text-emerald-400 hover:underline disabled:opacity-50"
+                      >
+                        {updatingCustomer ? "جارٍ الحفظ..." : "حفظ التعديل"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingCustomer}
+                        onClick={() => {
+                          const saved = customers.find(c => c.id === selectedCustomer);
+                          if (saved) {
+                            setCustomerName(saved.name);
+                            setSaleCustomerName(saved.name);
+                            setCustomerType(saved.customer_type || "Retail Customer");
+                          }
+                          setEditingFoundCustomer(false);
+                          setCustomerSaveError("");
+                        }}
+                        className="text-xs app-muted hover:underline"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {customerLookup === "error" && <button type="button" className="text-right text-xs text-red-400 underline" onClick={() => setLookupRetry(value => value + 1)}>تعذر البحث. اضغط لإعادة المحاولة</button>}
               <label className="block text-sm">نوع العميل</label>
-              <ProductSelect label="نوع العميل" value={customerType} onChange={setCustomerType} disabled={savingCustomer || isProcessing || customerLookup === "found"}
+              <ProductSelect label="نوع العميل" value={customerType} onChange={setCustomerType} disabled={savingCustomer || updatingCustomer || isProcessing || (customerLookup === "found" && !editingFoundCustomer)}
                 placeholder="نوع العميل" options={customerTypes} allowClear={false} />
               <label className="block text-sm">اسم العميل · اختياري
-                <input className="app-field mt-1" value={customerName} onChange={event => { setCustomerName(event.target.value); setSaleCustomerName(event.target.value); }} placeholder={customerLookup === "new" ? "عميل نقدي" : "أدخل رقم الهاتف أولًا"} maxLength={120} autoComplete="name" disabled={savingCustomer || isProcessing || customerLookup !== "new"} />
+                <input className="app-field mt-1" value={customerName} onChange={event => { setCustomerName(event.target.value); setSaleCustomerName(event.target.value); }} placeholder={customerLookup === "new" ? "عميل نقدي" : "أدخل رقم الهاتف أولًا"} maxLength={120} autoComplete="name" disabled={savingCustomer || updatingCustomer || isProcessing || (customerLookup !== "new" && !(customerLookup === "found" && editingFoundCustomer))} />
               </label>
               {customerLookup === "found" && <>
                 <div className="min-w-0 text-sm"><span className="mb-1 block">{isDelivery ? "عنوان التوصيل على الفاتورة" : "عنوان العميل المسجل"}</span>
@@ -1719,8 +1792,8 @@ export default function POSPage() {
         </div>
       </main>
 
-      {heldOpen && <div className="fixed inset-0 z-[115] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="السلال المعلّقة" dir="rtl">
-        <div className="app-panel flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl p-5 shadow-2xl">
+      {heldOpen && hydrated && createPortal(<div className="fixed inset-0 z-[115] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="السلال المعلّقة" dir="rtl">
+        <div className="app-panel app-dialog-surface flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl p-5 shadow-2xl">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">السلال المعلّقة</h2>
             <button type="button" className="app-icon-button" aria-label="إغلاق" onClick={() => setHeldOpen(false)}><span className="material-symbols-outlined">close</span></button>
@@ -1740,23 +1813,23 @@ export default function POSPage() {
           </div>
           <p className="app-muted mt-3 text-xs">محفوظة على هذا الجهاز لمدة ٧ أيام.</p>
         </div>
-      </div>}
+      </div>, document.body)}
 
-      {pendingCheckout && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-label="التحقق من محاولة البيع" dir="rtl">
-        <div className="app-panel w-full max-w-md rounded-2xl p-6 shadow-2xl">
+      {pendingCheckout && hydrated && createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="التحقق من محاولة البيع" dir="rtl">
+        <div className="app-panel app-dialog-surface w-full max-w-md rounded-2xl p-6 shadow-2xl">
           <span className="material-symbols-outlined text-3xl text-amber-300" aria-hidden="true">pending_actions</span>
           <h2 className="mt-2 text-lg font-bold">نتيجة البيع غير مؤكدة</h2>
           <p className="app-muted mt-2 text-sm">السلة محفوظة. تحقق من الفاتورة أو أعد نفس المحاولة؛ لن يتكرر البيع.</p>
           {attemptNotice && <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-200">{attemptNotice}</p>}
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className="app-primary-button" disabled={isProcessing} onClick={() => void verifyCheckout()}>{isProcessing ? "جارٍ التحقق..." : "تحقق من النتيجة"}</button>
-            <button type="button" className="app-secondary-button" disabled={isProcessing} onClick={() => void handleCheckout(pendingCheckout)}>إعادة نفس المحاولة</button>
+            <button type="button" className="app-secondary-button" disabled={isProcessing || updatingCustomer} onClick={() => void handleCheckout(pendingCheckout)}>إعادة نفس المحاولة</button>
           </div>
         </div>
-      </div>}
+      </div>, document.body)}
 
-      {pendingProduct && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={`اختيار الوحدة والسعر لـ${pendingProduct.name_ar}`} dir="rtl" onKeyDown={event => { if (event.key === "Escape") { setPendingProduct(null); searchInput.current?.focus(); } }}>
-        <div className="app-panel w-full max-w-md rounded-2xl p-5 shadow-2xl">
+      {pendingProduct && hydrated && createPortal(<div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label={`اختيار الوحدة والسعر لـ${pendingProduct.name_ar}`} dir="rtl" onKeyDown={event => { if (event.key === "Escape") { setPendingProduct(null); searchInput.current?.focus(); } }}>
+        <div className="app-panel app-dialog-surface w-full max-w-md rounded-2xl p-5 shadow-2xl">
           <div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{pendingProduct.name_ar}</h2><p className="app-muted text-sm">اختيار الوحدة والسعر</p></div><button type="button" aria-label="إغلاق" onClick={() => { setPendingProduct(null); searchInput.current?.focus(); }} className="app-icon-button"><span className="material-symbols-outlined">close</span></button></div>
           <div className="space-y-4">
             <div>
@@ -1816,11 +1889,11 @@ export default function POSPage() {
             <button type="button" disabled={!canAddPending} onClick={() => { if (pendingUnit && pendingPrice && addToCart(pendingProduct, pendingUnit.id, pendingPrice.price_level)) setPendingProduct(null); }} className="app-primary-button w-full justify-center disabled:opacity-50">إضافة للسلة</button>
           </div>
         </div>
-      </div>}
+      </div>, document.body)}
 
-      {receiptOpen && lastOrder && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="فاتورة البيع">
-          <div className="flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-surface-container-low p-5 text-white shadow-2xl">
+      {receiptOpen && lastOrder && hydrated && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="فاتورة البيع">
+          <div className="app-dialog-surface flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-[var(--color-surface-container-low)] p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="text-lg font-bold">فاتورة البيع</h2>
               <button type="button" onClick={() => setReceiptOpen(false)} aria-label="إغلاق الفاتورة" className="rounded-lg p-2 hover:bg-white/10">✕</button>
@@ -1828,10 +1901,11 @@ export default function POSPage() {
             <div className="overflow-y-auto rounded-xl bg-white p-3 text-black">
               <ReceiptPrint order={lastOrder} items={receiptItems} />
             </div>
-            <p className="mt-3 text-sm text-[#e2bfb0]">{printStatus}</p>
+            <p className="mt-3 text-sm app-muted">{printStatus}</p>
             <button type="button" onClick={reprintReceipt} disabled={!lastPrintJob || isSendingReceipt} className="mt-3 rounded-xl bg-primary px-5 py-3 font-bold text-white disabled:opacity-50">{isSendingReceipt ? "جارٍ الإرسال..." : "إعادة إرسال للطابعة"}</button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

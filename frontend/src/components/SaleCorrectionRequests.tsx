@@ -11,7 +11,7 @@ type Correction = { id: string; order_id: string; public_number: number; status:
   requester_name: string; is_owner: boolean; manual_review: boolean; rereview_requested: boolean; original_total: string; effective_original_total: string; has_prior_returns: boolean; rejection_reason: string | null;
   customer_changed: boolean; original_customer_name: string; corrected_customer_name: string;
   corrected_order_id: string | null; proposed_quote: { total: string; discount: string; shipping: string };
-  proposal: { payment_method: string }; priced_lines: { product_name: string; unit_name: string; quantity: string; unit_price: string; original_item_id: string | null }[] };
+  proposal: { payment_method: string; customer_phone?: string }; priced_lines: { product_name: string; unit_name: string; quantity: string; unit_price: string; original_item_id: string | null }[] };
 type Settlement = { original_total: string; corrected_total: string; old_debt: string; new_debt: string; fingerprint: string; customer_changed: boolean; original_customer_name: string; corrected_customer_name: string; adjustments: { kind: "SALE" | "REFUND"; method: string; amount: string }[] };
 const methods: Record<string, string> = { Cash: "نقدي", "Credit Card": "بطاقة", Instapay: "إنستاباي", Wallet: "محفظة", "Deferred Payment": "آجل" };
 
@@ -73,6 +73,7 @@ export default function SaleCorrectionRequests({ admin, revision, onOpenInvoice,
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>فاتورة {row.public_number} · {row.requester_name}</strong><span>{row.status === "PENDING" ? "بانتظار المدير" : row.status === "AWAITING_SETTLEMENT" ? "بانتظار التسوية" : row.status === "APPLIED" ? "تم التعديل" : row.status === "WITHDRAWN" ? "تم سحب الطلب" : "مرفوض"}</span></div>
       <p className="mt-2">الإجمالي السابق: {row.original_total} ج.م{row.has_prior_returns && <> · المتبقي بعد المرتجعات: {row.effective_original_total} ج.م</>} · المقترح: <strong>{row.proposed_quote.total} ج.م</strong> · الدفع: {methods[row.proposal.payment_method] || row.proposal.payment_method}</p>
       {row.customer_changed && <p className="mt-2 text-amber-300">تغيير العميل: {row.original_customer_name} ← {row.corrected_customer_name}. ستُراجع حركتا الرد والتحصيل عند التسوية.</p>}
+      {row.proposal.customer_phone && <p className="text-sm">رقم التليفون المصحح · <bdi dir="ltr">{row.proposal.customer_phone}</bdi></p>}
       <div className="mt-2 space-y-1">{row.priced_lines.map((line, index) => <p key={`${line.original_item_id || line.product_name}-${index}`} className="app-muted">{line.product_name} · {line.unit_name} · {line.quantity} × {line.unit_price} ج.م {line.original_item_id ? "(سعر البيع)" : ""}</p>)}</div>
       <div className="mt-2 flex flex-wrap gap-3"><button type="button" onClick={() => onOpenInvoice(row.order_id)} className="text-primary underline">الفاتورة الأصلية</button>{row.corrected_order_id && <button type="button" onClick={() => onOpenInvoice(row.corrected_order_id!)} className="text-primary underline">الفاتورة المصححة</button>}</div>
       {row.manual_review && <p className="mt-2 text-amber-300">تحتاج الفاتورة مراجعة يدوية.</p>}{row.rejection_reason && <p className="mt-2">سبب الرفض: {row.rejection_reason}</p>}

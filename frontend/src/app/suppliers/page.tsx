@@ -123,6 +123,7 @@ const paymentMethodLabel: Record<string, string> = {
 
 // ─── Add Supplier Panel ───────────────────────────────────────────────────────
 function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void; onSuccess: () => void; isAdmin: boolean }) {
+  const hydrated = useHydrated();
   const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<SupplierFormValues>({
     resolver: zodResolver(supplierSchema),
     defaultValues: { opening_balance: "", payment_terms_days: "COD" },
@@ -148,11 +149,13 @@ function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void
     }
   };
 
-  return (
-    <div className="motion-overlay fixed inset-0 z-[100]" dir="rtl">
+  if (!hydrated) return null;
+
+  return createPortal(
+    <div className="motion-overlay fixed inset-0 z-[100]" dir="rtl" role="dialog" aria-modal="true" aria-label="إضافة مورد جديد">
       {/* Dark overlay */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="motion-drawer supplier-drawer absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col overflow-y-auto shadow-2xl" style={{ background: "#1a1918", borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="motion-drawer supplier-drawer absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col overflow-y-auto shadow-2xl">
         <div className="flex items-center justify-between p-5 sm:p-8 border-b border-white/10 flex-shrink-0">
           <div>
             <h2 className="text-xl font-bold text-white">إضافة مورد جديد</h2>
@@ -234,7 +237,8 @@ function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -441,10 +445,10 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
   if (!mounted) return null;
 
   return createPortal(
-    <div className="motion-overlay fixed inset-0 z-[100]" dir="rtl">
+    <div className="motion-overlay fixed inset-0 z-[100]" dir="rtl" role="dialog" aria-modal="true" aria-label={detail?.name || "تفاصيل المورد"}>
       {/* Dark overlay */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="motion-drawer supplier-drawer absolute inset-y-0 right-0 flex w-full max-w-[600px] min-h-0 flex-col overflow-hidden shadow-2xl" style={{ background: "#1a1918", borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="motion-drawer supplier-drawer absolute inset-y-0 right-0 flex w-full max-w-[600px] min-h-0 flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 flex-shrink-0">
           <div>
             <h2 className="text-xl font-bold text-white">{loading ? <span className="app-skeleton h-6 w-40" role="status" aria-label="جاري تحميل تفاصيل المورد" /> : detail?.name}</h2>
@@ -795,12 +799,12 @@ export default function SuppliersPage() {
         <div className="glass rounded-2xl overflow-hidden hi-fi-shadow">
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="bg-white/5">
-                   <th className="px-4 py-3 text-sm font-bold text-[#e2bfb0]/80 text-right">المورد</th>
-                   <th className="px-4 py-3 text-sm font-bold text-[#e2bfb0]/80 text-right">التواصل</th>
-                   <th className="px-4 py-3 text-sm font-bold text-[#e2bfb0]/80 text-right">شروط الدفع</th>
-                   <th className="px-4 py-3 text-sm font-bold text-[#e2bfb0]/80 text-center">العمليات</th>
+              <thead className="app-table-head">
+                <tr>
+                   <th className="px-4 py-3 text-sm font-bold text-right">المورد</th>
+                   <th className="px-4 py-3 text-sm font-bold text-right">التواصل</th>
+                   <th className="px-4 py-3 text-sm font-bold text-right">شروط الدفع</th>
+                   <th className="px-4 py-3 text-sm font-bold text-center">العمليات</th>
                 </tr>
               </thead>
               <tbody>

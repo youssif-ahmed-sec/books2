@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import InvoiceDetailsDialog from "@/components/InvoiceDetailsDialog";
@@ -15,6 +16,7 @@ import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot
 import { useSectionSearchSelection } from "@/lib/useSectionSearchSelection";
 import { emptyBarcodeScanCapture, englishBarcodeFromArabicLayout, englishBarcodeFromScan, recordBarcodeScanKey } from "@/lib/barcodeScanner";
 import { toast } from "react-toastify";
+import { useHydrated } from "@/lib/useHydrated";
 
 type Invoice = { id: string; public_number: number; customer_name: string; status: string; cancellation_status?: "PENDING" | "AWAITING_SETTLEMENT" | "APPROVED" | null; total_amount: number; payment_method: string; payment_status: "paid" | "due" | "untracked"; cashier_collected?: boolean | null; cashier_expected_amount?: number | null; deferred_remaining?: number | null; created_at: string };
 type InvoiceFilters = { dateFrom: string; dateTo: string; status: string; paymentMethod: string; paymentStatus: string };
@@ -72,6 +74,7 @@ const noFilters = (filters: InvoiceFilters) =>
   !filters.paymentStatus;
 
 export default function OrdersPage() {
+  const hydrated = useHydrated();
   const [invoices, setInvoices] = useState<Invoice[]>(() => readSectionSnapshot<Invoice[]>("orders-list") || []);
   const [loading, setLoading] = useState(() => readSectionSnapshot("orders-list") === null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -365,9 +368,9 @@ export default function OrdersPage() {
       onCancellation={() => { setShowCancellations(true); setCancellationRevision(value => value + 1); setActiveFilters(previous => ({ ...previous })); }} />}
     {editingId && <SaleCorrectionEditor key={editingId} invoiceId={editingId} onClose={() => setEditingId(null)}
       onSubmitted={() => { setShowCorrections(true); setCorrectionRevision(value => value + 1); setActiveFilters(previous => ({ ...previous })); }} />}
-    {collectOpen && (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="تحصيل أموال بالمسح">
-        <div className="app-panel w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl">
+    {collectOpen && hydrated && createPortal(
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تحصيل أموال بالمسح">
+        <div className="app-panel app-dialog-surface w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">تحصيل أموال الفواتير</h2>
             <button type="button" onClick={() => setCollectOpen(false)} aria-label="إغلاق" className="app-icon-button !h-8 !w-8">✕</button>
@@ -409,7 +412,8 @@ export default function OrdersPage() {
             </div>
           )}
         </div>
-      </div>
+      </div>,
+      document.body
     )}
   </div>;
 }

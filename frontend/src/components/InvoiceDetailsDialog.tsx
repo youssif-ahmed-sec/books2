@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { printOrderInvoice } from "@/lib/localPrint";
@@ -9,6 +10,7 @@ import { orderStatusLabels } from "@/lib/orderLabels";
 import { getUserRole } from "@/utils/auth";
 import { useConfirmAction } from "@/components/ConfirmationProvider";
 import { refreshNotificationBell } from "@/lib/notificationEvents";
+import { useHydrated } from "@/lib/useHydrated";
 
 type InvoiceDetail = {
   id: string; public_number: number; status: string; total_amount: number;
@@ -27,6 +29,7 @@ const date = (value: string) => new Date(value).toLocaleString("ar-EG", { timeZo
 const activityLabels: Record<string, string> = { sale: "دفعة بيع", collection: "تحصيل مديونية", refund: "رد مبلغ", return: "استرجاع", exchange: "استبدال", exchange_invoice: "فاتورة استبدال", correction: "تعديل الفاتورة", correction_invoice: "فاتورة مصححة" };
 
 export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellation, onEdit }: { invoiceId: string; onClose: () => void; onCancellation?: () => void; onEdit?: () => void }) {
+  const hydrated = useHydrated();
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -100,8 +103,10 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
     finally { setPrinting(false); }
   }
 
-  return <div className="fixed inset-0 z-[110] flex justify-end bg-black/70" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <aside role="dialog" aria-modal="true" aria-label="تفاصيل الفاتورة" className="flex h-full w-full max-w-lg flex-col bg-[var(--color-surface-container-low)] shadow-2xl" dir="rtl">
+  if (!hydrated) return null;
+
+  return createPortal(<div className="fixed inset-0 z-[115] flex justify-end bg-black/80 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <aside role="dialog" aria-modal="true" aria-label="تفاصيل الفاتورة" className="app-dialog-surface flex h-full w-full max-w-lg flex-col bg-[var(--color-surface-container-low)] shadow-2xl" dir="rtl">
       <header className="flex items-center justify-between border-b border-current/10 p-5">
         <h2 className="text-xl font-bold">فاتورة {detail?.public_number || ""}</h2>
         <button type="button" aria-label="إغلاق الفاتورة" className="app-icon-button !rounded-xl" onClick={onClose}><span className="material-symbols-outlined" aria-hidden="true">close</span></button>
@@ -148,5 +153,5 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
       </div>
       {detail && <footer className="flex flex-wrap gap-2 border-t border-current/10 p-5"><button type="button" className="app-primary-button flex-1" disabled={cancelling || printing} onClick={print}>{printing ? "جارٍ إرسال الفاتورة..." : "طباعة الفاتورة"}</button>{onEdit && <button type="button" className="app-secondary-button" disabled={cancelling || printing} onClick={onEdit}>تعديل الفاتورة</button>}<button type="button" className="app-secondary-button" disabled={cancelling || !role || !["ADMIN", "CASHIER_ORDERS"].includes(role)} onClick={() => void cancelSale()}>{cancelling ? "جارٍ الإرسال…" : role === "ADMIN" ? "إلغاء البيعة" : "طلب إلغاء البيعة"}</button></footer>}
     </aside>
-  </div>;
+  </div>, document.body);
 }

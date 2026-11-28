@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from uuid import UUID
 import uuid
 from typing import List, Optional
-from models.product import Product, ProductUnit, ProductPrice, ProductBundleComponent, Category, Subcategory, Brand, Supplier
+from models.product import Product, ProductUnit, ProductPrice, ProductSupplierPrice, ProductSupplierLink, ProductBundleComponent, Category, Subcategory, Brand, Supplier
 from models.user import AuditLog, User
 from models.inventory import InventoryBalance, InventoryTransaction, Warehouse, TransactionTypeEnum
 from schemas.product import (
@@ -256,8 +256,11 @@ async def get_products(
         base_query = base_query.where(Product.is_bundle == is_bundle)
     
     if supplier_id:
-        base_query = base_query.where(Product.id.in_(select(ProductSupplierLink.product_id).where(
-            ProductSupplierLink.supplier_id == supplier_id)))
+        base_query = base_query.where(or_(
+            Product.supplier_id == supplier_id,
+            Product.id.in_(select(ProductSupplierLink.product_id).where(
+                ProductSupplierLink.supplier_id == supplier_id)),
+        ))
         
     if category_id:
         base_query = base_query.where(Product.category_id == category_id)
@@ -330,7 +333,6 @@ async def get_product(product_id: UUID, db: AsyncSession = Depends(get_db), curr
         
     return visible_product(product, current_user.role)
 
-from models.product import Product, ProductUnit, ProductPrice, ProductSupplierPrice, ProductSupplierLink, Category, Subcategory, Brand, Supplier, ProductBundleComponent
 
 
 @router.get("/lookup/name-match")

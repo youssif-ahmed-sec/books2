@@ -6,7 +6,7 @@ Request approval and execution are intentionally not exposed here.
 from uuid import UUID
 from datetime import datetime, timezone
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,18 +19,56 @@ from models.customer import Customer
 from models.inventory import Warehouse
 from models.product import Product
 from schemas.order import OrderCreate
-from services.sale_correction_pricing import CorrectionLine, CorrectionLines, resolve_correction_prices
+from services.sale_correction_pricing import CorrectionLine, CorrectionLines, PricedCorrectionLine, resolve_correction_prices
 from services.sale_correction_snapshot import capture_sale_snapshot
-from services.sale_correction_quote import quote_correction
+from services.sale_correction_quote import CorrectionQuote, quote_correction
 from services.order_service import OrderService
 from services.notification_service import notify_roles, notify_user
 from services.sale_review import requires_review, review_signature
 from services.cancellation_settlement import prepare_simple_cancellation
+from services.customer_phone import find_customer_by_phone
 
 
 class CorrectionProposal(OrderCreate):
     model_config = ConfigDict(extra="forbid")
     items: list[CorrectionLine]
+    customer_phone: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
+    new_customer_name: str | None = Field(default=None, min_length=2, max_length=120)
+
+    @field_validator("new_customer_name", mode="before")
+    @classmethod
+    def clean_customer_name(cls, value: str | None) -> str | None:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_customer_choice(self):
+        if self.new_customer_name is not None and (not self.customer_phone or self.customer_id is not None):
+            raise ValueError("A new customer requires a phone and no existing customer ID.")
+        if self.customer_phone and self.customer_id is None and self.new_customer_name is None:
+            raise ValueError("Provide a customer for the selected phone.")
+        return self
+
+    def _has_customer(self) -> bool:
+        return super()._has_customer() or self.new_customer_name is not None
+
+    def absent_phone_fields(self) -> set[str]:
+        # Keep the stored format and replay hashes of requests created before phone editing.
+        return {field for field in ("customer_phone", "new_customer_name") if getattr(self, field) is None}
+
+
+async def validate_correction_customer_phone(db: AsyncSession, proposal: CorrectionProposal) -> None:
+    if proposal.customer_phone:
+        matched_customer = await find_customer_by_phone(db, proposal.customer_phone)
+        matched_id = matched_customer.id if matched_customer else None
+        if matched_id != proposal.customer_id:
+            raise ValueError("The customer for this phone has changed; review a new proposal.")
+
+
+def quote_correction_proposal(proposal: CorrectionProposal, lines: list[PricedCorrectionLine]) -> CorrectionQuote:
+    quote = quote_correction(proposal, lines)
+    if proposal.new_customer_name is not None and quote.deferred_remaining:
+        raise ValueError("A new customer has no credit limit for the remaining balance.")
+    return quote
 
 
 def _priced_lines_json(lines):
@@ -45,6 +83,7 @@ def _priced_lines_json(lines):
 
 async def ensure_supported_request(db: AsyncSession, order: Order, proposal: CorrectionProposal, user: User):
     """Fail closed before accepting a proposal the current executor cannot settle."""
+    await validate_correction_customer_phone(db, proposal)
     if proposal.payment_method not in ("Cash", "Credit Card", "Instapay", "Wallet", "Deferred Payment"):
         raise ValueError("This correction payment method needs manual review.")
     old_quote = await prepare_simple_cancellation(db, order_id=order.id, request_id=proposal.request_id, actor_id=user.id,
@@ -63,7 +102,7 @@ async def create_correction_request(db: AsyncSession, order_id: UUID, proposal: 
                                     user: User) -> SaleCorrection:
     if not user.is_active or user.is_deleted or user.role not in (RoleEnum.ADMIN, RoleEnum.CASHIER_ORDERS):
         raise PermissionError("Active sales access is required.")
-    fingerprint = request_fingerprint(proposal)
+    fingerprint = request_fingerprint(proposal, exclude=proposal.absent_phone_fields())
     prior = (await db.execute(select(SaleCorrection).where(SaleCorrection.id == proposal.request_id))).scalar_one_or_none()
 
     def check_replay(row):
@@ -95,11 +134,12 @@ async def create_correction_request(db: AsyncSession, order_id: UUID, proposal: 
     snapshot, state_hash = await capture_sale_snapshot(db, order_id)
     lines = await resolve_correction_prices(db, order_id, CorrectionLines(items=proposal.items))
     priced_lines = _priced_lines_json(lines)
-    quoted = quote_correction(proposal, lines).as_json()
+    quoted = quote_correction_proposal(proposal, lines).as_json()
     row = SaleCorrection(id=proposal.request_id, order_id=order_id, requested_by=user.id, status="PENDING",
                          manual_review=await requires_review(db, order),
                          original_snapshot=snapshot, original_fingerprint=state_hash,
-                         proposal=proposal.model_dump(mode="json"), proposal_fingerprint=fingerprint,
+                         proposal=proposal.model_dump(mode="json", exclude=proposal.absent_phone_fields()),
+                         proposal_fingerprint=fingerprint,
                          priced_lines=priced_lines, proposed_quote=quoted)
     db.add(row)
     db.add(AuditLog(user_id=user.id, action="SALE_CORRECTION_REQUESTED", entity_type="Order",
@@ -133,16 +173,17 @@ async def review_correction_request(db: AsyncSession, request_id: UUID, user: Us
     if needs_manual and not manual_review_confirmed:
         raise ValueError("A manual review is required before approval.")
     proposal = CorrectionProposal.model_validate(row.proposal)
+    await validate_correction_customer_phone(db, proposal)
     lines = await resolve_correction_prices(db, row.order_id, CorrectionLines(items=proposal.items))
     if _priced_lines_json(lines) != row.priced_lines:
         raise ValueError("The proposed product prices or units changed; review a new proposal.")
-    if quote_correction(proposal, lines).as_json() != row.proposed_quote:
+    if quote_correction_proposal(proposal, lines).as_json() != row.proposed_quote:
         raise ValueError("The proposed financial amounts changed; review a new proposal.")
     warehouse = (await db.execute(select(Warehouse.id).where(Warehouse.id == proposal.warehouse_id, Warehouse.is_active == True))).scalar_one_or_none()
     if warehouse is None:
         raise ValueError("Choose an active warehouse for the sale.")
     await OrderService._check_pricing_policy(db, proposal.customer_id, proposal.items, proposal.discount_amount, user.id)
-    if proposal.customer_address:
+    if proposal.customer_address and proposal.new_customer_name is None:
         customer = (await db.execute(select(Customer).where(Customer.id == proposal.customer_id))).scalar_one_or_none()
         if customer is None or proposal.customer_address.strip() not in [customer.address, *(customer.addresses or [])]:
             raise ValueError("Choose a saved address for this customer.")

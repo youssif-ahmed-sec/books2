@@ -793,7 +793,7 @@ export default function ReturnsPage() {
         )}
 
         {(success || printStatus) && (
-          <div role="status" className="fixed bottom-6 left-6 right-6 z-[100] ml-auto max-w-md rounded-2xl border border-emerald-500/40 bg-[#1c1b1b] p-4 text-sm shadow-xl">
+          <div role="status" className="fixed bottom-6 left-6 right-6 z-[100] ml-auto max-w-md rounded-2xl border border-emerald-500/40 bg-[var(--color-surface-container-low)] p-4 text-sm shadow-xl">
             {success && <p className="font-semibold text-emerald-400">{success}</p>}
             {printStatus && <p className="app-muted mt-1 text-sm">{printStatus}</p>}
             <button
@@ -904,7 +904,7 @@ export default function ReturnsPage() {
 
                     {/* Live search dropdown results */}
                     {invoiceSearchOpen && (orderFilter.trim().length > 0 || recentInvoices.length > 0) && (
-                      <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-white/10 bg-[#1c1b1b] p-2 shadow-2xl">
+                      <div className="app-menu absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-xl p-2 shadow-2xl">
                         {invoiceSearching ? (
                           <p className="app-muted p-3 text-sm">جارٍ البحث...</p>
                         ) : orderFilter.trim() ? (
@@ -1218,7 +1218,7 @@ export default function ReturnsPage() {
                       />
 
                       {products.length > 0 && (
-                        <div className="absolute right-0 left-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-[#1f1e1e] p-2 shadow-xl">
+                        <div className="app-menu absolute right-0 left-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-xl p-2 shadow-xl">
                           {products.map(product => {
                             const customerLevel = eligibility?.customer_price_level || "Retail";
                             const unit =

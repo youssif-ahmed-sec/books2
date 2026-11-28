@@ -3,6 +3,7 @@
 import { notifyError, notifySuccess } from "@/lib/notifications";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { fetchApi } from "@/lib/api";
 import { marginFromPrice, pricesFromMargins, type PriceMargins, type TierPrices } from "@/lib/pricing";
@@ -14,6 +15,7 @@ import { productFormErrors, productSaveError } from "@/lib/productFormErrors";
 import { refreshNotificationBell } from "@/lib/notificationEvents";
 import { optimizeProductImage } from "@/lib/productImage";
 import StockQuantityDialog from "@/components/StockQuantityDialog";
+import { useHydrated } from "@/lib/useHydrated";
 
 const unitSchema = z.object({
   id: z.string(),
@@ -89,10 +91,12 @@ interface EditProductPanelProps {
 }
 
 export function EditProductPanel({ productId, onClose, onSuccess, onDelete, approvalRequired = false }: EditProductPanelProps) {
+  const hydrated = useHydrated();
   useEffect(() => {
     document.body.classList.add("product-panel-open");
     return () => document.body.classList.remove("product-panel-open");
   }, []);
+
   const [isSaving, setIsSaving] = useState(false);
   const [editingQuantity, setEditingQuantity] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -122,7 +126,6 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
   });
 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
 
   const [units, setUnits] = useState<ProductUnit[]>([
     { id: "1", name: "قطعة", conversionFactor: 1, sku: "", stock: 0, isBase: true, retailPrice: "0", semiWholesalePrice: "0", wholesalePrice: "0", superWholesalePrice: "0", vipPrice: "0" },
@@ -136,7 +139,6 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
       return tier ? { ...unit, [tier]: calculated[tier] } : { ...unit, ...calculated };
     }));
   };
-
 
   const [globalUnits, setGlobalUnits] = useState<GlobalUnit[]>([]);
   const [showNewUnitDialog, setShowNewUnitDialog] = useState(false);
@@ -233,6 +235,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
       loadProduct();
     }
   }, [productId]);
+
   useEffect(() => {
     async function loadGlobalUnits() {
       try {
@@ -302,7 +305,6 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
       setShowNewUnitDialog(false);
       setNewGlobalUnit({ name: "", conversion_factor: 1 });
 
-      // Auto add this to the product units
       setUnits([
         ...units,
         {
@@ -321,16 +323,17 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
     }
   };
 
+  const baseUnitName = units.find(unit => unit.isBase)?.name || "قطعة";
   const totalBaseStock = units.reduce((acc, u) => acc + (u.stock * u.conversionFactor), 0);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement> | React.DragEvent<HTMLDivElement>) => {
     let file: File | null = null;
-    if ('dataTransfer' in e) {
+    if ("dataTransfer" in e) {
       e.preventDefault();
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         file = e.dataTransfer.files[0];
       }
-    } else if ('target' in e && e.target.files && e.target.files.length > 0) {
+    } else if ("target" in e && e.target.files && e.target.files.length > 0) {
       file = e.target.files[0];
     }
 
@@ -388,7 +391,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
 
       setIsSaving(true);
       const payload = {
-        sku: form.sku, // Keep existing SKU
+        sku: form.sku,
         barcode: form.barcode.trim() || null,
         name_en: form.nameEn.trim(),
         name_ar: form.nameAr,
@@ -436,7 +439,6 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
       }
       refreshNotificationBell();
 
-      // Close panel and trigger the parent's refresh.
       onClose();
       if (!approvalRequired) onSuccess();
     } catch (err) {
@@ -447,605 +449,683 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
     }
   };
 
-  return (
+  if (!hydrated) return null;
+
+  return createPortal(
     <>
       {/* Backdrop */}
       <div
-        className="motion-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-[60]"
+        className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[100]"
         onClick={onClose}
       />
 
       {/* Slide-over Panel */}
-      <aside className="product-editor-panel fixed top-0 bottom-0 left-0 w-full max-w-[1180px] bg-surface-container-lowest z-[70] shadow-[0_0_80px_rgba(0,0,0,0.8)] flex flex-col animate-slide-in-left border-r border-white/10">
-        {/* Header */}
-        <header className="px-5 py-5 sm:px-8 xl:px-12 xl:py-6 flex justify-between items-center border-b border-white/5 bg-surface-container-lowest/50 backdrop-blur-md sticky top-0 z-10">
-          <div>
-            <h2 className="text-2xl font-bold text-[#e5e2e1] leading-tight">تعديل منتج</h2>
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="تعديل منتج"
+        dir="rtl"
+        className="product-editor-panel fixed top-0 bottom-0 left-0 w-full max-w-[1160px] bg-[var(--color-surface-container-lowest)] text-[var(--color-on-surface)] z-[105] shadow-[0_0_80px_rgba(0,0,0,0.75)] flex flex-col animate-slide-in-left border-r border-current/10"
+      >
+        {/* Solid Sticky Header */}
+        <header className="px-5 py-4 sm:px-8 flex justify-between items-center gap-4 border-b border-current/10 bg-[var(--color-surface-container-lowest)] sticky top-0 z-10 shrink-0">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xl sm:text-2xl font-bold leading-tight">تعديل منتج</h2>
+              {!isLoading && (
+                <button
+                  type="button"
+                  onClick={() => setForm(prev => ({ ...prev, active: !prev.active }))}
+                  aria-pressed={form.active}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border transition-colors ${
+                    form.active
+                      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                      : "bg-red-500/15 text-red-400 border-red-500/30"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${form.active ? "bg-emerald-400" : "bg-red-400"}`} aria-hidden="true" />
+                  {form.active ? "نشط" : "غير نشط"}
+                </button>
+              )}
+            </div>
+            {!isLoading && (form.nameAr || form.sku) && (
+              <p className="app-muted text-xs sm:text-sm truncate">
+                {form.nameAr}
+                {form.nameAr && form.sku ? " · " : ""}
+                {form.sku && <span className="font-mono" dir="ltr">{form.sku}</span>}
+              </p>
+            )}
           </div>
           <button
+            type="button"
+            aria-label="إغلاق"
             onClick={onClose}
-            className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-[#e2bfb0] transition-all group border border-white/5"
+            className="app-icon-button !w-10 !h-10"
           >
-            <span className="material-symbols-outlined text-2xl group-hover:rotate-90 transition-transform">close</span>
+            <span className="material-symbols-outlined text-xl" aria-hidden="true">close</span>
           </button>
         </header>
 
-        {/* Scrollable Form */}
-        <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 xl:px-10 space-y-9 custom-scrollbar">
-          {/* Section 1: Basic Info */}
-          <section className="space-y-5">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined">info</span>
-              </div>
-              <h3 className="text-2xl font-bold">المعلومات الأساسية</h3>
-            </div>
-
-            <div className="product-basic-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-5">
-              {/* Arabic Name */}
-              <div className="xl:col-span-2 space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">اسم المنتج باللغة العربية</label>
-                <input
-                  type="text"
-                  placeholder="اسم المنتج بالعربية"
-                  value={form.nameAr}
-                  onChange={(e) => {
-                    setForm({ ...form, nameAr: e.target.value });
-                    if (errors.includes("nameAr")) setErrors(errors.filter(err => err !== "nameAr"));
-                  }}
-                  className={`w-full bg-surface-container border rounded-full p-4 text-lg font-bold text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 transition-all ${
-                    errors.includes("nameAr") ? "border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]" : "border-white/5"
-                  }`}
-                />
-              </div>
-
-              {/* English Name */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">اسم المنتج بالإنجليزية · اختياري</label>
-                <input
-                  dir="ltr"
-                  type="text"
-                  placeholder="اسم المنتج بالإنجليزية"
-                  value={form.nameEn}
-                  onChange={(e) => {
-                    setForm({ ...form, nameEn: e.target.value });
-                    if (errors.includes("nameEn")) setErrors(errors.filter(err => err !== "nameEn"));
-                  }}
-                  className={`w-full bg-surface-container border rounded-full p-4 text-[#e5e2e1] font-sans focus:ring-2 focus:ring-primary/30 transition-all ${
-                    errors.includes("nameEn") ? "border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]" : "border-white/5"
-                  }`}
-                />
-              </div>
-
-              {/* Category */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">التصنيف</label>
-                <ProductSelect label="التصنيف" value={form.category_id} placeholder="اختر الفئة"
-                  options={categoriesList.map(c => ({ value: c.id, label: c.name_ar }))}
-                  invalid={errors.includes("category_id")}
-                  onChange={value => {
-                    setForm(previous => ({ ...previous, category_id: value, subCategory_id: "" }));
-                    setErrors(previous => previous.filter(error => error !== "category_id"));
-                  }} />
-              </div>
-
-              {/* Supplier */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">المورد الأساسي</label>
-                <ProductSelect label="المورد الأساسي" value={form.supplier_id} placeholder="اختر المورد"
-                  options={suppliersList.map(s => ({ value: s.id, label: s.name }))}
-                  invalid={errors.includes("supplier_id")}
-                  onChange={value => {
-                    setForm(previous => ({ ...previous, supplier_id: value }));
-                    setErrors(previous => previous.filter(error => error !== "supplier_id"));
-                  }} />
-              </div>
-
-              {/* Sub Category */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">الفئة الفرعية</label>
-                <ProductSelect label="الفئة الفرعية" value={form.subCategory_id} placeholder="اختر الفئة الفرعية"
-                  options={subcategoriesList.filter(s => s.category_id === form.category_id).map(s => ({ value: s.id, label: s.name_ar }))}
-                  invalid={errors.includes("subCategory_id")}
-                  onChange={value => {
-                    setForm(previous => ({ ...previous, subCategory_id: value }));
-                    setErrors(previous => previous.filter(error => error !== "subCategory_id"));
-                  }} />
-              </div>
-
-              {/* Brand */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">العلامة التجارية / دار النشر</label>
-                <ProductSelect label="العلامة التجارية" value={form.brand_id} placeholder="اختر العلامة التجارية"
-                  options={brandsList.map(b => ({ value: b.id, label: b.name_ar }))}
-                  invalid={errors.includes("brand_id")}
-                  onChange={value => {
-                    setForm(previous => ({ ...previous, brand_id: value }));
-                    setErrors(previous => previous.filter(error => error !== "brand_id"));
-                  }} />
-              </div>
-
-              {/* Active Status */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">حالة المنتج</label>
-                <div className="flex items-center gap-4 bg-surface-container border border-white/5 rounded-full p-4">
-                  <div
-                    className="relative inline-flex items-center cursor-pointer"
-                    onClick={() => setForm({ ...form, active: !form.active })}
-                  >
-                    <div
-                      className={`w-12 h-6 rounded-full transition-all duration-300 ${
-                        form.active ? "bg-primary" : "bg-white/10"
-                      }`}
-                    />
-                    <div
-                      className={`absolute top-1 w-4 h-4 rounded-full transition-all duration-300 ${
-                        form.active ? "right-1 bg-white" : "right-7 bg-white/40"
-                      }`}
-                    />
-                  </div>
-                  <span className="text-[#e5e2e1] font-bold text-sm">{form.active ? "نشط" : "غير نشط"}</span>
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 space-y-6 custom-scrollbar">
+          {isLoading ? (
+            <div className="space-y-6" role="status" aria-label="جاري تحميل بيانات المنتج">
+              <span className="sr-only">جاري تحميل بيانات المنتج</span>
+              <div className="rounded-2xl border border-current/10 bg-[var(--color-surface-container-low)] p-6 space-y-4">
+                <span className="app-skeleton h-6 w-40" />
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
+                  <span className="app-skeleton h-12 w-full rounded-xl" />
                 </div>
               </div>
-
-              {/* Description */}
-              <div className="space-y-5"><label className="text-[#e2bfb0] text-sm font-semibold">مكان الصنف في المخزن / الرف · اختياري</label><input value={form.warehouseLocation} onChange={event => setForm({ ...form, warehouseLocation: event.target.value })} className="w-full bg-surface-container border border-white/5 rounded-2xl p-4 text-white" /></div>
-              <div className="xl:col-span-2 space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">وصف تفصيلي</label>
-                <textarea
-                  placeholder="أدخل هنا مواصفات المنتج، المؤلف، أو أي تفاصيل فنية..."
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full bg-surface-container border border-white/5 rounded-2xl p-5 text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 min-h-[120px] transition-all resize-none"
-                />
+              <div className="rounded-2xl border border-current/10 bg-[var(--color-surface-container-low)] p-6 space-y-4">
+                <span className="app-skeleton h-6 w-48" />
+                <span className="app-skeleton h-32 w-full rounded-xl" />
               </div>
+            </div>
+          ) : (
+            <>
+              {/* Section 1: Basic Info & Image */}
+              <section className="rounded-2xl border border-current/10 bg-[var(--color-surface-container-low)] p-5 sm:p-6 space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary shrink-0">
+                    <span className="material-symbols-outlined text-xl" aria-hidden="true">info</span>
+                  </div>
+                  <h3 className="text-lg font-bold">البيانات الأساسية والصورة</h3>
+                </div>
 
-              {/* Image Upload */}
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">صورة المنتج التعريفية</label>
-                <div
-                  className="relative border-2 border-dashed border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center gap-2 bg-white/[0.01] hover:bg-white/[0.03] hover:border-primary/40 transition-all cursor-pointer group overflow-hidden min-h-[144px]"
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleImageUpload}
-                  onClick={() => document.getElementById("edit-product-image-upload")?.click()}
-                >
-                  <input
-                    id="edit-product-image-upload"
-                    type="file"
-                    className="hidden"
-                    accept="image/png, image/jpeg, image/webp"
-                    onChange={handleImageUpload}
-                  />
-
-                  {isUploadingImage ? (
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-                      <p className="text-primary font-bold">جاري الرفع...</p>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2">
+                      <label htmlFor="edit-product-name-ar" className="block text-sm font-semibold mb-1.5">
+                        اسم المنتج بالعربية <span className="text-primary">*</span>
+                      </label>
+                      <input
+                        id="edit-product-name-ar"
+                        type="text"
+                        placeholder="اسم المنتج بالعربية"
+                        value={form.nameAr}
+                        onChange={(e) => {
+                          setForm({ ...form, nameAr: e.target.value });
+                          if (errors.includes("nameAr")) setErrors(errors.filter(err => err !== "nameAr"));
+                        }}
+                        className={`app-field font-semibold ${errors.includes("nameAr") ? "!border-red-500" : ""}`}
+                      />
                     </div>
-                  ) : form.imageUrl ? (
-                    <div className="absolute inset-0 w-full h-full">
-                      <Image src={form.imageUrl} alt="Product preview" fill className="object-contain p-2" />
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
-                        <span className="bg-white/20 text-white px-4 py-2 rounded-full font-bold backdrop-blur-sm">تغيير الصورة</span>
-                      </div>
+
+                    <div>
+                      <label htmlFor="edit-product-name-en" className="block text-sm font-semibold mb-1.5">
+                        الاسم بالإنجليزية · اختياري
+                      </label>
+                      <input
+                        id="edit-product-name-en"
+                        dir="ltr"
+                        type="text"
+                        placeholder="اسم المنتج بالإنجليزية"
+                        value={form.nameEn}
+                        onChange={(e) => {
+                          setForm({ ...form, nameEn: e.target.value });
+                          if (errors.includes("nameEn")) setErrors(errors.filter(err => err !== "nameEn"));
+                        }}
+                        className={`app-field ${errors.includes("nameEn") ? "!border-red-500" : ""}`}
+                      />
                     </div>
-                  ) : (
-                    <>
-                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
-                        <span className="material-symbols-outlined text-3xl">upload_file</span>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-[#e5e2e1] font-bold">اسحب الصورة هنا أو اضغط للاختيار</p>
-                        <p className="text-[#e2bfb0] text-xs mt-1">JPG، PNG، WebP (بحد أقصى 5 ميجابايت بعد الضغط)</p>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
 
-          {/* Section 2: Units */}
-          <section className="space-y-8 pt-8 border-t border-white/5">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                  <span className="material-symbols-outlined">layers</span>
-                </div>
-                <h3 className="text-2xl font-bold">إدارة الوحدات</h3>
-              </div>
-              <div className="flex flex-col items-end gap-3">
-                <span className="bg-primary/20 text-primary px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2">
-                  <span className="material-symbols-outlined text-sm">inventory_2</span>
-                  الرصيد الحالي: {totalBaseStock} {units.find(unit => unit.isBase)?.name || "وحدة"}
-                </span>
-                <button type="button" className="app-secondary-button" onClick={() => setEditingQuantity(true)}>تعديل الكمية</button>
-                <button
-                  onClick={addUnit}
-                  className="flex items-center gap-2 text-primary font-bold text-sm bg-primary/10 px-6 py-3 rounded-full hover:bg-primary/20 transition-all border border-primary/20 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-lg font-bold">add</span>
-                  إضافة وحدة جديدة
-                </button>
-              </div>
-            </div>
+                    <div>
+                      <label htmlFor="edit-product-location" className="block text-sm font-semibold mb-1.5">
+                        مكان الصنف بالمخزن · اختياري
+                      </label>
+                      <input
+                        id="edit-product-location"
+                        type="text"
+                        placeholder="مثال: رف أ · صف ٣"
+                        value={form.warehouseLocation}
+                        onChange={event => setForm({ ...form, warehouseLocation: event.target.value })}
+                        className="app-field"
+                      />
+                    </div>
 
-            {/* Stock Limits */}
-            <div className="grid grid-cols-2 gap-8 bg-surface-container-low p-6 rounded-2xl border border-white/5 mb-6">
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">الحد الأدنى للكمية</label>
-                <div className="relative">
-                  <ZeroHintNumberInput
+                    <div>
+                      <span className="block text-sm font-semibold mb-1.5">التصنيف <span className="text-primary">*</span></span>
+                      <ProductSelect
+                        label="التصنيف"
+                        value={form.category_id}
+                        placeholder="اختر الفئة"
+                        options={categoriesList.map(c => ({ value: c.id, label: c.name_ar }))}
+                        invalid={errors.includes("category_id")}
+                        compact
+                        onChange={value => {
+                          setForm(previous => ({ ...previous, category_id: value, subCategory_id: "" }));
+                          setErrors(previous => previous.filter(error => error !== "category_id"));
+                        }}
+                      />
+                    </div>
 
-                    value={form.minStockLevel}
-                    onChange={(e) => setForm({ ...form, minStockLevel: e.target.value })}
-                    className="w-full bg-surface-container border border-white/5 rounded-full p-4 text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 transition-all"
-                  />
-                  <span className="absolute left-6 top-1/2 -translate-y-1/2 font-bold opacity-40">قطعة</span>
-                </div>
-              </div>
-              <div className="space-y-5">
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">الحد الأقصى للكمية</label>
-                <div className="relative">
-                  <ZeroHintNumberInput
+                    <div>
+                      <span className="block text-sm font-semibold mb-1.5">الفئة الفرعية <span className="text-primary">*</span></span>
+                      <ProductSelect
+                        label="الفئة الفرعية"
+                        value={form.subCategory_id}
+                        placeholder="اختر الفئة الفرعية"
+                        options={subcategoriesList.filter(s => s.category_id === form.category_id).map(s => ({ value: s.id, label: s.name_ar }))}
+                        invalid={errors.includes("subCategory_id")}
+                        compact
+                        onChange={value => {
+                          setForm(previous => ({ ...previous, subCategory_id: value }));
+                          setErrors(previous => previous.filter(error => error !== "subCategory_id"));
+                        }}
+                      />
+                    </div>
 
-                    value={form.maxStockLevel}
-                    onChange={(e) => setForm({ ...form, maxStockLevel: e.target.value })}
-                    className="w-full bg-surface-container border border-white/5 rounded-full p-4 text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 transition-all"
-                  />
-                  <span className="absolute left-6 top-1/2 -translate-y-1/2 font-bold opacity-40">قطعة</span>
-                </div>
-              </div>
-            </div>
+                    <div>
+                      <span className="block text-sm font-semibold mb-1.5">العلامة التجارية / دار النشر <span className="text-primary">*</span></span>
+                      <ProductSelect
+                        label="العلامة التجارية"
+                        value={form.brand_id}
+                        placeholder="اختر العلامة التجارية"
+                        options={brandsList.map(b => ({ value: b.id, label: b.name_ar }))}
+                        invalid={errors.includes("brand_id")}
+                        compact
+                        onChange={value => {
+                          setForm(previous => ({ ...previous, brand_id: value }));
+                          setErrors(previous => previous.filter(error => error !== "brand_id"));
+                        }}
+                      />
+                    </div>
 
-            <div className="product-units-scroll bg-surface-container-low rounded-2xl border border-white/5 overflow-hidden">
-              <table className="product-units-table w-full">
-                <thead>
-                  <tr className="bg-white/5">
-                    {["نوع الوحدة", "عامل التحويل", "باركود الوحدة (اختياري)", "كمية المخزون", "إجراءات"].map((h) => (
-                      <th key={h} className="px-6 py-4 text-sm font-bold text-[#e2bfb0] whitespace-nowrap">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {units.map((unit) => (
-                    <tr key={unit.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td data-label="نوع الوحدة" className="px-6 py-4">
-                        {unit.isBase ? (
-                          <>
-                            <span className="font-bold text-[#e5e2e1]">{unit.name}</span>
-                            <span className="text-xs text-[#e2bfb0] mr-2 opacity-60">(الوحدة الأساسية)</span>
-                          </>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <ProductSelect
-                              label={`وحدة ${unit.name}`}
-                              value={unit.name}
-                              placeholder="اختر الوحدة"
-                              compact
-                              options={[...globalUnits.map(gu => ({ value: gu.name, label: gu.name })), { value: "__ADD_NEW__", label: "+ إضافة وحدة جديدة بالكامل" }]}
-                              onChange={(val) => {
-                                if (val === "__ADD_NEW__") {
-                                  setShowNewUnitDialog(true);
-                                } else {
-                                  const selectedGlobal = globalUnits.find(gu => gu.name === val);
-                                  updateUnit(unit.id, "name", val);
-                                  if (selectedGlobal) {
-                                    updateUnit(unit.id, "conversionFactor", selectedGlobal.conversion_factor);
-                                  }
-                                }
-                              }} />
-                          </div>
-                        )}
-                      </td>
-                      <td data-label="عامل التحويل" className="px-6 py-4">
-                        {unit.isBase ? (
-                          <span className="text-[#e2bfb0] font-mono">{Number(unit.conversionFactor || 0).toFixed(1)}</span>
-                        ) : (
-                          <ZeroHintNumberInput
+                    <div>
+                      <span className="block text-sm font-semibold mb-1.5">المورد الأساسي <span className="text-primary">*</span></span>
+                      <ProductSelect
+                        label="المورد الأساسي"
+                        value={form.supplier_id}
+                        placeholder="اختر المورد"
+                        options={suppliersList.map(s => ({ value: s.id, label: s.name }))}
+                        invalid={errors.includes("supplier_id")}
+                        compact
+                        onChange={value => {
+                          setForm(previous => ({ ...previous, supplier_id: value }));
+                          setErrors(previous => previous.filter(error => error !== "supplier_id"));
+                        }}
+                      />
+                    </div>
 
-                            value={unit.conversionFactor || ""}
-                            onChange={(e) => updateUnit(unit.id, "conversionFactor", parseFloat(e.target.value) || 0)}
-                            className="product-unit-number"
-                          />
-                        )}
-                      </td>
-                      <td data-label="باركود الوحدة (اختياري)" className="px-4 py-4">
-                        <UnitBarcodeField unitName={unit.name || "الوحدة"} value={unit.sku}
-                          readOnly={savedBarcodeIds.includes(unit.id)}
-                          onChange={value => updateUnit(unit.id, "sku", value)}
-                          {...(unit.isBase ? {
-                            boxBarcode: form.barcode,
-                            boxBarcodeReadOnly: !!savedProductBarcode,
-                            onBoxBarcodeChange: (value: string) => {
-                              setForm(previous => ({ ...previous, barcode: value }));
-                              setErrors(previous => previous.filter(error => error !== "barcode"));
-                            },
-                          } : {})} />
-                      </td>
-                      <td data-label="كمية المخزون" className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-xs text-[#e2bfb0]">{unit.isBase ? `${totalBaseStock} ${unit.name}` : "يُعرض الرصيد بالوحدة الأساسية"}</span>{unit.isBase && <button type="button" className="app-secondary-button ms-2" onClick={() => setEditingQuantity(true)}>تعديل الكمية</button>}
-                      </td>
-                      <td data-label="إجراءات" className="px-6 py-4 text-center whitespace-nowrap">
-                        {unit.isBase ? (
-                          <span className="material-symbols-outlined text-white/10">lock</span>
-                        ) : (
-                          <button
-                            onClick={() => deleteUnit(unit.id)}
-                            className="w-10 h-10 rounded-full flex items-center justify-center text-[#ffb4ab] hover:bg-[#ffb4ab]/10 transition-colors"
-                          >
-                            <span className="material-symbols-outlined text-xl">delete</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* Section 3: Pricing */}
-          <section className="space-y-8 pt-8 border-t border-white/5 pb-12">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                  <span className="material-symbols-outlined">payments</span>
-                </div>
-                <div>
-                  <h3 className="text-2xl font-bold">هيكل التسعير (ج.م)</h3>
-                  <p className="text-xs text-[#e2bfb0]/70 mt-0.5">تسعير التجزئة والتكلفة، مع إمكانية ضبط شرائح الجملة (B2B)</p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowAdvancedPricing(prev => !prev)}
-                className="flex items-center gap-2 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 px-4 py-2 rounded-full border border-primary/20 transition-all cursor-pointer shadow-sm"
-              >
-                <span className="material-symbols-outlined text-base">
-                  {showAdvancedPricing ? "expand_less" : "tune"}
-                </span>
-                {showAdvancedPricing
-                  ? "إخفاء خيارات الجملة وكبار العملاء (B2B)"
-                  : "تخصيص أسعار الجملة وكبار العملاء (B2B)"}
-              </button>
-            </div>
-
-            <div className="product-pricing-grid flex flex-wrap gap-3 bg-primary/[0.03] p-4 rounded-2xl border border-primary/10">
-              <div className="space-y-5" style={{ flexBasis: `${Math.max(18, form.costPrice.length + 12)}ch` }}>
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">تكلفة شراء القطعة الواحدة</label>
-                <div className="relative">
-                  <ZeroHintNumberInput
-                    value={form.costPrice}
-                    onChange={(e) => {
-                      const newCost = e.target.value;
-                      setForm({ ...form, costPrice: newCost });
-                      if (errors.includes("costPrice")) setErrors(errors.filter(err => err !== "costPrice"));
-                      recalculatePrices(newCost, form.vatRate, form);
-                    }}
-                    className={`w-full bg-surface-container border rounded-full p-5 text-2xl font-bold text-primary focus:ring-2 focus:ring-primary/30 transition-all ${
-                      errors.includes("costPrice") ? "border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]" : "border-white/5"
-                    }`}
-                  />
-                  <span className="absolute left-8 top-1/2 -translate-y-1/2 font-bold opacity-40">ج.م</span>
-                </div>
-              </div>
-              <div className="space-y-5" style={{ flexBasis: `${Math.max(18, form.vatRate.length + 12)}ch` }}>
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">نسبة ضريبة القيمة المضافة</label>
-                <div className="relative">
-                  <ZeroHintNumberInput
-                    value={form.vatRate}
-                    onChange={(e) => {
-                      const newVat = e.target.value;
-                      setForm({ ...form, vatRate: newVat });
-                      if (errors.includes("vatRate")) setErrors(errors.filter(err => err !== "vatRate"));
-                      recalculatePrices(form.costPrice, newVat, form);
-                    }}
-                    className={`w-full bg-surface-container border rounded-full p-5 text-2xl font-bold text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 transition-all ${
-                      errors.includes("vatRate") ? "border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]" : "border-white/5"
-                    }`}
-                  />
-                  <span className="absolute left-8 top-1/2 -translate-y-1/2 font-bold opacity-40">%</span>
-                </div>
-              </div>
-              <div className="space-y-5" style={{ flexBasis: `${Math.max(18, form.profitMargin.length + 12)}ch` }}>
-                <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">هامش الربح (المستهلك)</label>
-                <div className="relative">
-                  <ZeroHintNumberInput
-                    value={form.profitMargin}
-                    onChange={(e) => {
-                      const newMargin = e.target.value;
-                      setForm({ ...form, profitMargin: newMargin });
-                      recalculatePrices(form.costPrice, form.vatRate, { ...form, profitMargin: newMargin }, "retailPrice");
-                    }}
-                    className={`w-full bg-surface-container border rounded-full p-5 text-2xl font-bold text-[#e5e2e1] focus:ring-2 focus:ring-primary/30 transition-all border-white/5`}
-                  />
-                  <span className="absolute left-8 top-1/2 -translate-y-1/2 font-bold opacity-40">%</span>
-                </div>
-              </div>
-
-              {showAdvancedPricing && ([
-                { key: "semiWholesaleMargin", tier: "semiWholesalePrice", label: "هامش الربح (نصف الجملة)" },
-                { key: "wholesaleMargin", tier: "wholesalePrice", label: "هامش الربح (الجملة)" },
-                { key: "superWholesaleMargin", tier: "superWholesalePrice", label: "هامش الربح (سوبر جملة)" },
-                { key: "vipMargin", tier: "vipPrice", label: "هامش الربح (كبار العملاء)" },
-              ] as const).map(({ key, tier, label }) => (
-                <div className="space-y-5 animate-fadeIn" key={key} style={{ flexBasis: `${Math.max(18, form[key].length + 12)}ch` }}>
-                  <label className="text-[#e2bfb0] text-sm font-semibold px-1 leading-loose">{label}</label>
-                  <div className="relative">
-                    <ZeroHintNumberInput
-                      step="0.01"
-                      value={form[key]}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setForm(previous => ({ ...previous, [key]: value }));
-                        recalculatePrices(form.costPrice, form.vatRate, { ...form, [key]: value }, tier);
-                      }}
-                      className="w-full bg-surface-container border border-white/5 rounded-full p-5 text-2xl font-bold text-[#e5e2e1] focus:ring-2 focus:ring-primary/30"
-                    />
-                    <span className="absolute left-8 top-1/2 -translate-y-1/2 font-bold opacity-40">%</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="text-xs text-[#e2bfb0]/70">تكلفة الشراء للقطعة. سعر الجملة في قسم الدستة أو الكرتونة هو سعر الدستة كاملة عندما يتم إدخال معامل التحويل.</p>
-
-            <div className="space-y-8">
-              {units.map((unit, index) => (
-                <div key={unit.id} className="space-y-6">
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <p className="text-[#e2bfb0] text-sm font-bold flex items-center gap-2">
-                      <span className="material-symbols-outlined text-lg text-primary">sell</span>
-                      أسعار {unit.name || `وحدة مخصصة ${index + 1}`} ({unit.conversionFactor} قطعة) · تكلفة الشراء {((parseFloat(form.costPrice) || 0) * unit.conversionFactor * (1 + (parseFloat(form.vatRate) || 0) / 100)).toFixed(2)} ج.م
-                    </p>
-                    {!showAdvancedPricing && (
-                      <span className="text-xs text-primary/80 bg-primary/5 px-2.5 py-1 rounded-md border border-primary/10">
-                        + تم احتساب 4 فئات تسعير جملة تلقائياً وفق هوامش الربح
-                      </span>
-                    )}
+                    <div className="sm:col-span-2">
+                      <label htmlFor="edit-product-description" className="block text-sm font-semibold mb-1.5">
+                        وصف تفصيلي · اختياري
+                      </label>
+                      <textarea
+                        id="edit-product-description"
+                        placeholder="أدخل مواصفات المنتج، المؤلف، أو أي تفاصيل إضافية..."
+                        value={form.description}
+                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                        rows={3}
+                        className="app-field resize-y min-h-[84px]"
+                      />
+                    </div>
                   </div>
 
-                  <div className="border-t border-white/10 mt-2 pt-4"></div>
-                  <div className="product-price-list flex flex-wrap gap-3">
-                    {[
-                      { label: "سعر المستهلك", key: "retailPrice" as const, highlight: false, isB2B: false },
-                      { label: "سعر نصف الجملة", key: "semiWholesalePrice" as const, highlight: false, isB2B: true },
-                      { label: "سعر الجملة", key: "wholesalePrice" as const, highlight: false, isB2B: true },
-                      { label: "سعر سوبر جملة", key: "superWholesalePrice" as const, highlight: false, isB2B: true },
-                      { label: "سعر كبار العملاء", key: "vipPrice" as const, highlight: true, isB2B: true },
-                    ].filter(tier => showAdvancedPricing || !tier.isB2B).map((tier) => {
-                      const salePrice = parseFloat(unit[tier.key]) || 0;
-                      const baseCostPrice = parseFloat(form.costPrice) || 0;
-                      const vatRate = parseFloat(form.vatRate) || 0;
-                      const unitCostPrice = baseCostPrice * unit.conversionFactor * (1 + vatRate / 100);
-                      let margin = 0;
-                      if (unitCostPrice > 0) {
-                        margin = ((salePrice - unitCostPrice) / unitCostPrice) * 100;
-                      }
+                  {/* Image Card */}
+                  <div className="lg:col-span-4 space-y-2">
+                    <span className="block text-sm font-semibold">صورة المنتج · اختياري</span>
+                    <div
+                      className="relative border-2 border-dashed border-current/15 rounded-2xl p-4 flex flex-col items-center justify-center gap-2 bg-[var(--color-surface-container)] hover:border-primary/50 transition-colors cursor-pointer group overflow-hidden min-h-[220px]"
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={handleImageUpload}
+                      onClick={() => document.getElementById("edit-product-image-upload")?.click()}
+                    >
+                      <input
+                        id="edit-product-image-upload"
+                        type="file"
+                        className="hidden"
+                        accept="image/png, image/jpeg, image/webp"
+                        onChange={handleImageUpload}
+                      />
 
-                      const errorKey = `${tier.key}_${unit.id}`;
-
-                      return (
-                        <div
-                          key={tier.label}
-                          style={{ flexBasis: `${Math.max(17, String(unit[tier.key]).length + 12)}ch` }}
-                          className={`product-price-card bg-surface-container-low rounded-xl p-4 space-y-2 border transition-colors ${
-                            errors.includes(errorKey)
-                              ? "border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.2)]"
-                              : tier.highlight
-                                ? "border-primary/30 ring-1 ring-primary/10 bg-primary/[0.02]"
-                                : "border-white/5 hover:bg-surface-container"
-                          }`}
-                        >
-                          <span className={`text-sm font-bold ${tier.highlight ? "text-primary" : "text-[#e2bfb0]"}`}>
-                            {tier.label}
-                          </span>
-                          <div className="relative">
-                            <ZeroHintNumberInput
-                              value={unit[tier.key]}
-                              onChange={(e) => {
-                                updateUnit(unit.id, tier.key, e.target.value);
-                                if (errors.includes(errorKey)) setErrors(errors.filter(err => err !== errorKey));
-                              }}
-                              step="0.01"
-                              className={`w-full bg-transparent border-none p-0 focus:ring-0 text-3xl font-bold transition-all ${
-                                tier.highlight ? "text-primary" : "text-[#e5e2e1]"
-                              }`}
-                            />
-                          </div>
-                          <div className={`text-xs flex items-center gap-1 font-semibold ${margin >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                            <span className="material-symbols-outlined text-xs">
-                              {margin >= 0 ? "trending_up" : "trending_down"}
-                            </span>
-                            {margin < 0 ? "خسارة" : "هامش ربح"} {Math.abs(margin).toFixed(2)}%
+                      {isUploadingImage ? (
+                        <div className="flex flex-col items-center gap-3">
+                          <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
+                          <p className="text-primary font-bold text-sm">جاري الرفع...</p>
+                        </div>
+                      ) : form.imageUrl ? (
+                        <div className="absolute inset-0 w-full h-full">
+                          <Image src={form.imageUrl} alt="معاينة صورة المنتج" fill className="object-contain p-3" />
+                          <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <span className="bg-primary text-white px-4 py-2 rounded-full text-sm font-bold">تغيير الصورة</span>
                           </div>
                         </div>
-                      );
-                    })}
+                      ) : (
+                        <>
+                          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+                            <span className="material-symbols-outlined text-3xl" aria-hidden="true">upload_file</span>
+                          </div>
+                          <div className="text-center space-y-1">
+                            <p className="font-bold text-sm">اسحب الصورة هنا أو اضغط للاختيار</p>
+                            <p className="app-muted text-xs">JPG، PNG، WebP · بحد أقصى 5 ميجابايت</p>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
+              </section>
+
+              {/* Section 2: Stock, Units & Barcodes */}
+              <section className="rounded-2xl border border-current/10 bg-[var(--color-surface-container-low)] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary shrink-0">
+                      <span className="material-symbols-outlined text-xl" aria-hidden="true">layers</span>
+                    </div>
+                    <h3 className="text-lg font-bold">المخزون والوحدات والباركود</h3>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="bg-primary/15 text-primary px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border border-primary/25 tabular-nums">
+                      <span className="material-symbols-outlined text-base" aria-hidden="true">inventory_2</span>
+                      الرصيد الحالي · {totalBaseStock} {baseUnitName}
+                    </span>
+                    <button type="button" className="app-secondary-button !px-4 !py-2 text-xs sm:text-sm" onClick={() => setEditingQuantity(true)}>
+                      تعديل الكمية
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addUnit}
+                      className="app-primary-button !px-4 !py-2 text-xs sm:text-sm"
+                    >
+                      <span className="material-symbols-outlined text-base" aria-hidden="true">add</span>
+                      إضافة وحدة جديدة
+                    </button>
+                  </div>
+                </div>
+
+                {/* Stock Limits */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-current/10 bg-[var(--color-surface-container)] p-4">
+                  <div>
+                    <label htmlFor="edit-min-stock" className="block text-sm font-semibold mb-1.5">
+                      الحد الأدنى للكمية · {baseUnitName}
+                    </label>
+                    <ZeroHintNumberInput
+                      id="edit-min-stock"
+                      value={form.minStockLevel}
+                      onChange={(e) => setForm({ ...form, minStockLevel: e.target.value })}
+                      className="app-field tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-max-stock" className="block text-sm font-semibold mb-1.5">
+                      الحد الأقصى للكمية · {baseUnitName}
+                    </label>
+                    <ZeroHintNumberInput
+                      id="edit-max-stock"
+                      value={form.maxStockLevel}
+                      onChange={(e) => setForm({ ...form, maxStockLevel: e.target.value })}
+                      className="app-field tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* Units Table */}
+                <div className="product-units-scroll rounded-xl border border-current/10 bg-[var(--color-surface-container)] overflow-hidden">
+                  <table className="product-units-table w-full">
+                    <thead className="app-table-head">
+                      <tr>
+                        {["نوع الوحدة", "عامل التحويل", "باركود الوحدة · اختياري", "المخزون", "إجراءات"].map((h) => (
+                          <th key={h} className="px-4 py-3.5 text-xs sm:text-sm font-bold whitespace-nowrap">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-current/10">
+                      {units.map((unit) => (
+                        <tr key={unit.id} className="app-table-row">
+                          <td data-label="نوع الوحدة" className="px-4 py-4">
+                            {unit.isBase ? (
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                <span className="font-bold">{unit.name}</span>
+                                <span className="app-muted rounded-full border border-current/15 px-2.5 py-0.5 text-[11px] font-semibold">الوحدة الأساسية</span>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <ProductSelect
+                                  label={`وحدة ${unit.name}`}
+                                  value={unit.name}
+                                  placeholder="اختر الوحدة"
+                                  compact
+                                  options={[...globalUnits.map(gu => ({ value: gu.name, label: gu.name })), { value: "__ADD_NEW__", label: "+ إضافة وحدة جديدة بالكامل" }]}
+                                  onChange={(val) => {
+                                    if (val === "__ADD_NEW__") {
+                                      setShowNewUnitDialog(true);
+                                    } else {
+                                      const selectedGlobal = globalUnits.find(gu => gu.name === val);
+                                      updateUnit(unit.id, "name", val);
+                                      if (selectedGlobal) {
+                                        updateUnit(unit.id, "conversionFactor", selectedGlobal.conversion_factor);
+                                      }
+                                    }
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </td>
+                          <td data-label="عامل التحويل" className="px-4 py-4">
+                            {unit.isBase ? (
+                              <span className="app-muted font-semibold tabular-nums" dir="ltr">{Number(unit.conversionFactor || 0).toFixed(1)}</span>
+                            ) : (
+                              <ZeroHintNumberInput
+                                value={unit.conversionFactor || ""}
+                                onChange={(e) => updateUnit(unit.id, "conversionFactor", parseFloat(e.target.value) || 0)}
+                                className="product-unit-number"
+                              />
+                            )}
+                          </td>
+                          <td data-label="باركود الوحدة · اختياري" className="px-4 py-4">
+                            <UnitBarcodeField
+                              unitName={unit.name || "الوحدة"}
+                              value={unit.sku}
+                              readOnly={savedBarcodeIds.includes(unit.id)}
+                              onChange={value => updateUnit(unit.id, "sku", value)}
+                              {...(unit.isBase ? {
+                                boxBarcode: form.barcode,
+                                boxBarcodeReadOnly: !!savedProductBarcode,
+                                onBoxBarcodeChange: (value: string) => {
+                                  setForm(previous => ({ ...previous, barcode: value }));
+                                  setErrors(previous => previous.filter(error => error !== "barcode"));
+                                },
+                              } : {})}
+                            />
+                          </td>
+                          <td data-label="المخزون" className="px-4 py-4 whitespace-nowrap">
+                            <span className="app-muted text-xs font-medium tabular-nums">
+                              {unit.isBase ? `${totalBaseStock} ${unit.name}` : "يُحتسب بالوحدة الأساسية"}
+                            </span>
+                          </td>
+                          <td data-label="إجراءات" className="px-4 py-4 text-center whitespace-nowrap">
+                            {unit.isBase ? (
+                              <span className="material-symbols-outlined app-muted opacity-50" title="الوحدة الأساسية لا تُحذف">lock</span>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={`حذف وحدة ${unit.name || "الوحدة"}`}
+                                onClick={() => deleteUnit(unit.id)}
+                                className="w-9 h-9 rounded-full inline-flex items-center justify-center text-red-400 hover:bg-red-500/10 transition-colors"
+                              >
+                                <span className="material-symbols-outlined text-xl" aria-hidden="true">delete</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* Section 3: Cost & Pricing */}
+              <section className="rounded-2xl border border-current/10 bg-[var(--color-surface-container-low)] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary shrink-0">
+                      <span className="material-symbols-outlined text-xl" aria-hidden="true">payments</span>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold">التكلفة والتسعير · ج.م</h3>
+                      <p className="app-muted text-xs">ضبط تكلفة الشراء والضريبة وهوامش الربح لجميع الشرائح</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cost, VAT & Margin Calculators */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 rounded-xl border border-current/10 bg-[var(--color-surface-container)] p-4">
+                  <div>
+                    <label htmlFor="edit-cost-price" className="block text-xs font-semibold mb-1.5">
+                      تكلفة شراء {baseUnitName} · ج.م
+                    </label>
+                    <ZeroHintNumberInput
+                      id="edit-cost-price"
+                      value={form.costPrice}
+                      onChange={(e) => {
+                        const newCost = e.target.value;
+                        setForm({ ...form, costPrice: newCost });
+                        if (errors.includes("costPrice")) setErrors(errors.filter(err => err !== "costPrice"));
+                        recalculatePrices(newCost, form.vatRate, form);
+                      }}
+                      className={`app-field font-bold text-primary tabular-nums ${errors.includes("costPrice") ? "!border-red-500" : ""}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="edit-vat-rate" className="block text-xs font-semibold mb-1.5">
+                      ضريبة القيمة المضافة · %
+                    </label>
+                    <ZeroHintNumberInput
+                      id="edit-vat-rate"
+                      value={form.vatRate}
+                      onChange={(e) => {
+                        const newVat = e.target.value;
+                        setForm({ ...form, vatRate: newVat });
+                        if (errors.includes("vatRate")) setErrors(errors.filter(err => err !== "vatRate"));
+                        recalculatePrices(form.costPrice, newVat, form);
+                      }}
+                      className={`app-field font-bold tabular-nums ${errors.includes("vatRate") ? "!border-red-500" : ""}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="edit-margin-retail" className="block text-xs font-semibold mb-1.5">
+                      هامش المستهلك · %
+                    </label>
+                    <ZeroHintNumberInput
+                      id="edit-margin-retail"
+                      value={form.profitMargin}
+                      onChange={(e) => {
+                        const newMargin = e.target.value;
+                        setForm({ ...form, profitMargin: newMargin });
+                        recalculatePrices(form.costPrice, form.vatRate, { ...form, profitMargin: newMargin }, "retailPrice");
+                      }}
+                      className="app-field font-bold tabular-nums"
+                    />
+                  </div>
+
+                  {([
+                    { key: "semiWholesaleMargin", tier: "semiWholesalePrice", label: "هامش نصف الجملة · %" },
+                    { key: "wholesaleMargin", tier: "wholesalePrice", label: "هامش الجملة · %" },
+                    { key: "superWholesaleMargin", tier: "superWholesalePrice", label: "هامش سوبر جملة · %" },
+                    { key: "vipMargin", tier: "vipPrice", label: "هامش كبار العملاء · %" },
+                  ] as const).map(({ key, tier, label }) => (
+                    <div key={key}>
+                      <label htmlFor={`edit-${key}`} className="block text-xs font-semibold mb-1.5">{label}</label>
+                      <ZeroHintNumberInput
+                        id={`edit-${key}`}
+                        step="0.01"
+                        value={form[key]}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setForm(previous => ({ ...previous, [key]: value }));
+                          recalculatePrices(form.costPrice, form.vatRate, { ...form, [key]: value }, tier);
+                        }}
+                        className="app-field font-bold tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                {/* Per-Unit Price Cards (All 5 tiers always visible) */}
+                <div className="space-y-4">
+                  {units.map((unit, index) => {
+                    const baseCostPrice = parseFloat(form.costPrice) || 0;
+                    const vatRate = parseFloat(form.vatRate) || 0;
+                    const unitCostPrice = baseCostPrice * unit.conversionFactor * (1 + vatRate / 100);
+                    return (
+                      <div key={unit.id} className="rounded-xl border border-current/10 bg-[var(--color-surface-container)] p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-current/10 pb-2.5">
+                          <p className="text-sm font-bold flex items-center gap-2">
+                            <span className="material-symbols-outlined text-base text-primary" aria-hidden="true">sell</span>
+                            <span>أسعار {unit.name || `وحدة ${index + 1}`}</span>
+                            <span className="app-muted text-xs font-normal tabular-nums">· {unit.conversionFactor} {baseUnitName}</span>
+                          </p>
+                          <span className="app-muted text-xs font-semibold tabular-nums">
+                            التكلفة شاملة الضريبة · {unitCostPrice.toFixed(2)} ج.م
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+                          {[
+                            { label: "سعر المستهلك", key: "retailPrice" as const, highlight: false },
+                            { label: "سعر نصف الجملة", key: "semiWholesalePrice" as const, highlight: false },
+                            { label: "سعر الجملة", key: "wholesalePrice" as const, highlight: false },
+                            { label: "سعر سوبر جملة", key: "superWholesalePrice" as const, highlight: false },
+                            { label: "سعر كبار العملاء", key: "vipPrice" as const, highlight: true },
+                          ].map((tier) => {
+                            const salePrice = parseFloat(unit[tier.key]) || 0;
+                            const margin = unitCostPrice > 0 ? ((salePrice - unitCostPrice) / unitCostPrice) * 100 : 0;
+                            const errorKey = `${tier.key}_${unit.id}`;
+
+                            return (
+                              <div
+                                key={tier.key}
+                                className={`product-price-card rounded-xl p-3.5 space-y-1.5 border bg-[var(--color-surface-container-low)] transition-colors ${
+                                  errors.includes(errorKey)
+                                    ? "border-red-500"
+                                    : tier.highlight
+                                      ? "border-primary/40"
+                                      : "border-current/10"
+                                }`}
+                              >
+                                <label htmlFor={`price-${unit.id}-${tier.key}`} className={`block text-xs font-bold ${tier.highlight ? "text-primary" : "app-muted"}`}>
+                                  {tier.label}
+                                </label>
+                                <ZeroHintNumberInput
+                                  id={`price-${unit.id}-${tier.key}`}
+                                  value={unit[tier.key]}
+                                  onChange={(e) => {
+                                    updateUnit(unit.id, tier.key, e.target.value);
+                                    if (errors.includes(errorKey)) setErrors(errors.filter(err => err !== errorKey));
+                                  }}
+                                  step="0.01"
+                                  className={`w-full bg-transparent border-none p-0 focus:ring-0 text-2xl font-bold tabular-nums ${
+                                    tier.highlight ? "text-primary" : ""
+                                  }`}
+                                />
+                                <div className={`text-[11px] flex items-center gap-1 font-semibold tabular-nums ${margin >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                                  <span className="material-symbols-outlined text-xs" aria-hidden="true">
+                                    {margin >= 0 ? "trending_up" : "trending_down"}
+                                  </span>
+                                  <span>{margin < 0 ? "خسارة" : "هامش ربح"} {Math.abs(margin).toFixed(1)}%</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
         </div>
 
-        {/* Footer Actions */}
-        <footer className="px-5 py-5 sm:px-8 xl:px-12 bg-surface-container-lowest/80 backdrop-blur-xl border-t border-white/5 flex flex-wrap items-center gap-3 sticky bottom-0">
-          <button
-            onClick={handleSave}
-            disabled={isSaving || isLoading}
-            className={`flex-[2] ${isSaving || isLoading ? 'bg-primary/50 cursor-not-allowed' : 'bg-primary hover:shadow-[0_12px_32px_rgba(255,107,0,0.3)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]'} text-white font-bold text-lg py-5 rounded-full shadow-[0_12px_24px_rgba(255,107,0,0.2)] transition-all flex items-center justify-center gap-3`}
-          >
-            <span className="material-symbols-outlined font-bold">
-              {isSaving ? "sync" : "check_circle"}
-            </span>
-            {isSaving ? "جاري الحفظ..." : approvalRequired ? "إرسال التعديل للمدير" : "حفظ التعديلات"}
-          </button>
-          {onDelete && (
+        {/* Solid Sticky Footer */}
+        <footer className="px-5 py-4 sm:px-8 bg-[var(--color-surface-container-lowest)] border-t border-current/10 flex flex-wrap items-center justify-between gap-3 sticky bottom-0 z-10 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete()}
+                className="app-secondary-button !border-red-500/30 text-red-400 hover:!bg-red-500/10"
+                title="حذف المنتج"
+              >
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">delete</span>
+                <span>{approvalRequired ? "طلب حذف المنتج" : "حذف المنتج"}</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mr-auto">
             <button
               type="button"
-              onClick={() => onDelete()}
-              className="px-5 py-5 rounded-full border border-[#ffb4ab]/20 text-[#ffb4ab] hover:bg-[#ffb4ab]/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2 font-bold"
-              title="حذف المنتج"
+              onClick={onClose}
+              className="app-secondary-button"
             >
-              <span className="material-symbols-outlined" aria-hidden="true">delete</span>
-              {approvalRequired ? "طلب حذف المنتج" : "حذف المنتج"}
+              إلغاء
             </button>
-          )}
-          <button
-            onClick={onClose}
-            className="flex-1 py-5 rounded-full border border-white/10 font-bold text-[#e2bfb0] hover:bg-white/5 active:scale-[0.98] transition-all"
-          >
-            إلغاء الأمر
-          </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving || isLoading}
+              className="app-primary-button min-w-36"
+            >
+              <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                {isSaving ? "sync" : "check_circle"}
+              </span>
+              <span>{isSaving ? "جاري الحفظ..." : approvalRequired ? "إرسال التعديل للمدير" : "حفظ التعديلات"}</span>
+            </button>
+          </div>
         </footer>
       </aside>
 
+      {/* Quantity Adjustment Dialog */}
+      {editingQuantity && (
+        <StockQuantityDialog
+          productId={productId}
+          unit={baseUnitName}
+          approvalRequired={approvalRequired}
+          onClose={() => setEditingQuantity(false)}
+          onSuccess={() => {
+            onSuccess();
+            if (!approvalRequired) {
+              void fetchApi(`/products/${productId}`)
+                .then(product => setUnits(previous => previous.map(unit => unit.isBase ? { ...unit, stock: Number(product.current_stock || 0) } : unit)))
+                .catch(() => notifyError("تم تعديل الكمية، لكن تعذر تحديث الرصيد المعروض"));
+            }
+          }}
+        />
+      )}
+
       {/* New Unit Dialog */}
-      {editingQuantity && <StockQuantityDialog productId={productId} unit={units.find(unit => unit.isBase)?.name || "وحدة"} approvalRequired={approvalRequired}
-        onClose={() => setEditingQuantity(false)} onSuccess={() => {
-          onSuccess();
-          if (!approvalRequired) void fetchApi(`/products/${productId}`).then(product => setUnits(previous => previous.map(unit => unit.isBase ? { ...unit, stock: Number(product.current_stock || 0) } : unit))).catch(() => notifyError("تم تعديل الكمية، لكن تعذر تحديث الرصيد المعروض"));
-        }} />}
       {showNewUnitDialog && (
-        <div className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-          <div className="motion-dialog bg-surface-container-low rounded-3xl border border-white/10 p-8 w-full max-w-md shadow-2xl">
-            <h3 className="text-2xl font-bold mb-6">إضافة وحدة جديدة بالكامل</h3>
+        <div className="motion-overlay fixed inset-0 bg-black/80 backdrop-blur-sm z-[115] flex items-center justify-center p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="إضافة وحدة جديدة بالكامل">
+          <div className="motion-dialog app-dialog-surface bg-[var(--color-surface-container-low)] rounded-3xl border border-current/15 p-6 sm:p-8 w-full max-w-md shadow-2xl">
+            <h3 className="text-xl font-bold mb-5">إضافة وحدة جديدة بالكامل</h3>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-bold text-[#e2bfb0] mb-2">اسم الوحدة</label>
+                <label htmlFor="new-global-unit-name" className="block text-sm font-bold mb-2">اسم الوحدة</label>
                 <input
+                  id="new-global-unit-name"
                   type="text"
                   value={newGlobalUnit.name}
                   onChange={(e) => setNewGlobalUnit({ ...newGlobalUnit, name: e.target.value })}
                   placeholder="اسم الوحدة"
-                  className="w-full bg-surface-container border border-white/10 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 transition-all text-right"
+                  className="app-field"
                 />
               </div>
               <div>
-                <label className="block text-sm font-bold text-[#e2bfb0] mb-2">معامل التحويل (كم قطعة في هذه الوحدة؟)</label>
+                <label htmlFor="new-global-unit-factor" className="block text-sm font-bold mb-2">معامل التحويل · عدد القطع في الوحدة</label>
                 <ZeroHintNumberInput
-
+                  id="new-global-unit-factor"
                   value={newGlobalUnit.conversion_factor || ""}
                   onChange={(e) => setNewGlobalUnit({ ...newGlobalUnit, conversion_factor: parseFloat(e.target.value) || 1 })}
                   placeholder="عدد القطع"
-                  className="w-full bg-surface-container border border-white/10 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 transition-all text-right"
+                  className="app-field tabular-nums"
                 />
               </div>
             </div>
-            <div className="flex gap-4 mt-8">
+            <div className="flex gap-3 mt-7">
               <button
+                type="button"
                 onClick={handleCreateGlobalUnit}
-                className="flex-[2] bg-primary text-white font-bold py-3 rounded-xl hover:bg-primary/90 transition-all"
+                className="app-primary-button flex-1"
               >
                 إضافة وحفظ
               </button>
               <button
+                type="button"
                 onClick={() => setShowNewUnitDialog(false)}
-                className="flex-1 bg-white/5 text-[#e2bfb0] font-bold py-3 rounded-xl hover:bg-white/10 transition-all"
+                className="app-secondary-button"
               >
                 إلغاء
               </button>
@@ -1053,6 +1133,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body
   );
 }

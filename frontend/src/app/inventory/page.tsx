@@ -478,24 +478,24 @@ export default function InventoryPage() {
             <div className="glass rounded-2xl overflow-hidden hi-fi-shadow">
               <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
                 <table className="inventory-products-table w-full text-right border-collapse min-w-[1100px]">
-                  <thead>
-                    <tr className="bg-white/5">
+                  <thead className="app-table-head">
+                    <tr>
                       {["المنتج", "الباركود", "التصنيف"].map(
                         (h) => (
-                          <th key={h} className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                          <th key={h} className="px-8 py-5 text-sm font-bold text-center">
                             {h}
                           </th>
                         )
                       )}
                       {canViewCost(userRole) && (
-                        <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                        <th className="px-8 py-5 text-sm font-bold text-center">
                           التسعير
                         </th>
                       )}
-                      <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                      <th className="px-8 py-5 text-sm font-bold text-center">
                         الرصيد الحالي
                       </th>
-                      <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                      <th className="px-8 py-5 text-sm font-bold text-center">
                         العمليات
                       </th>
                     </tr>
@@ -589,11 +589,11 @@ export default function InventoryPage() {
               </div>
               <div className="max-h-80 overflow-auto custom-scrollbar">
                 <table className="min-w-[320px] w-full text-right text-sm">
-                  <thead className="sticky top-0 z-10 bg-surface-container-low text-on-surface-variant border-b border-white/5">
+                  <thead className="app-table-head sticky top-0 z-10 border-b border-white/5">
                     <tr>
-                      <th className="pb-3 font-bold text-xs px-2">المنتج</th>
-                      <th className="pb-3 font-bold text-center text-xs">النوع</th>
-                      <th className="pb-3 font-bold text-right text-xs px-2">التاريخ</th>
+                      <th className="py-3 font-bold text-xs px-2">المنتج</th>
+                      <th className="py-3 font-bold text-center text-xs">النوع</th>
+                      <th className="py-3 font-bold text-right text-xs px-2">التاريخ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">

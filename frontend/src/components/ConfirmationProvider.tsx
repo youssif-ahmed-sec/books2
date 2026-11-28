@@ -69,8 +69,8 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
   return <ConfirmationContext.Provider value={confirm}>
     {children}
     {dialog && createPortal(
-      <div className="motion-overlay fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" dir="rtl">
-        <div className="motion-dialog app-confirm-dialog app-panel w-full max-w-md space-y-5 p-6 sm:p-7" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} onKeyDown={trapFocus}>
+      <div className="motion-overlay fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl">
+        <div className="motion-dialog app-confirm-dialog app-panel app-dialog-surface w-full max-w-md space-y-5 p-6 sm:p-7" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} onKeyDown={trapFocus}>
           <div className={`app-confirm-icon ${dialog.tone === "danger" ? "app-confirm-icon--danger" : ""}`} aria-hidden="true">
             <span className="material-symbols-outlined">{dialog.tone === "danger" ? "delete" : "priority_high"}</span>
           </div>

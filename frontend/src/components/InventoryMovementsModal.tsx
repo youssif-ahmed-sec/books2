@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { notifyError } from "@/lib/notifications";
 import { sendLocalPrint } from "@/lib/localPrint";
+import { useHydrated } from "@/lib/useHydrated";
 
 interface InventoryMovementsModalProps {
   onClose: () => void;
@@ -38,6 +40,7 @@ interface MovementRow {
 }
 
 export default function InventoryMovementsModal({ onClose }: InventoryMovementsModalProps) {
+  const hydrated = useHydrated();
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -115,13 +118,15 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
     }
   }
 
-  return (
-    <div className="motion-overlay fixed inset-0 z-50 flex items-center justify-center" dir="rtl">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-4xl max-h-[85vh] bg-surface-container-low border border-white/10 rounded-3xl shadow-2xl flex flex-col animate-slide-up">
+  if (!hydrated) return null;
+
+  return createPortal(
+    <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="سجل حركات المخزون">
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="app-dialog-surface relative w-full max-w-4xl max-h-[85vh] bg-[var(--color-surface-container-low)] border border-white/10 rounded-3xl shadow-2xl flex flex-col animate-slide-up">
 
         {/* Header */}
-        <div className="flex items-center justify-between p-8 border-b border-white/10 flex-shrink-0 bg-surface-container-lowest/50 backdrop-blur-md rounded-t-3xl">
+        <div className="flex items-center justify-between p-6 sm:p-8 border-b border-white/10 flex-shrink-0 bg-[var(--color-surface-container-lowest)] rounded-t-3xl">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
               <span className="material-symbols-outlined text-xl">history</span>
@@ -139,22 +144,22 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-          <div className="glass rounded-2xl hi-fi-shadow border border-white/5 overflow-hidden">
+        <div className="flex-1 overflow-y-auto p-6 sm:p-8 custom-scrollbar">
+          <div className="bg-[var(--color-surface-container)] rounded-2xl hi-fi-shadow border border-white/5 overflow-hidden">
             <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
               <table className="w-full text-right border-collapse min-w-[700px]">
-                <thead>
-                  <tr className="bg-surface-container-low/50 border-b border-white/5">
-                    <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-right">
+                <thead className="app-table-head border-b border-white/5">
+                  <tr>
+                    <th className="px-8 py-5 text-sm font-bold text-right">
                       المنتج
                     </th>
-                    <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                    <th className="px-8 py-5 text-sm font-bold text-center">
                       النوع
                     </th>
-                    <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center">
+                    <th className="px-8 py-5 text-sm font-bold text-center">
                       الكمية
                     </th>
-                    <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-right">
+                    <th className="px-8 py-5 text-sm font-bold text-right">
                       التاريخ والوقت
                     </th>
                   </tr>
@@ -198,7 +203,7 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
         </div>
 
         {/* Pagination Footer */}
-        <div className="px-8 py-6 border-t border-white/10 bg-surface-container-lowest/50 backdrop-blur-md rounded-b-3xl flex items-center justify-between flex-shrink-0">
+        <div className="px-8 py-6 border-t border-white/10 bg-[var(--color-surface-container-lowest)] rounded-b-3xl flex items-center justify-between flex-shrink-0">
           <span className="text-xs font-medium text-on-surface-variant">
             عرض {Math.min((page - 1) * limit + 1, totalItems)} إلى {Math.min(page * limit, totalItems)} من أصل {totalItems} حركة
           </span>
@@ -246,18 +251,19 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
         </div>
 
       </div>
-      {receipt && <div className="motion-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4" dir="rtl">
-        <div className="motion-dialog app-panel w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 space-y-4">
+      {receipt && <div className="motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="فاتورة استلام المخزون">
+        <div className="motion-dialog app-panel app-dialog-surface w-full max-w-xl max-h-[85vh] overflow-y-auto p-6 space-y-4">
           <div className="flex justify-between gap-3"><div><h3 className="text-xl font-bold">فاتورة استلام المخزون</h3><p className="app-muted text-xs">{receipt.public_number}</p></div>
             <button type="button" onClick={() => setReceipt(null)} className="app-muted hover:text-white">إغلاق</button></div>
           <div className="grid gap-2 sm:grid-cols-2 text-sm"><p>المورد: {receipt.supplier_name}</p><p>المخزن: {receipt.warehouse_name}</p>
             <p>التاريخ: {new Date(receipt.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</p>
             {receipt.supplier_document && <p>مستند المورد: {receipt.supplier_document}</p>}</div>
-          <div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead><tr className="bg-white/5"><th className="p-2">الصنف</th><th className="p-2">الوحدة</th><th className="p-2">الكمية</th><th className="p-2">سعر شراء القطعة</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead className="app-table-head"><tr><th className="p-2">الصنف</th><th className="p-2">الوحدة</th><th className="p-2">الكمية</th><th className="p-2">سعر شراء القطعة</th></tr></thead>
             <tbody>{receipt.lines.map(line => <tr key={line.product_id} className="border-t border-white/10"><td className="p-2">{line.product_name}</td><td className="p-2">{line.unit_name}</td><td className="p-2">{line.quantity}</td><td className="p-2 whitespace-nowrap">{line.unit_cost == null ? "—" : `${Number(line.unit_cost).toFixed(2)} ج.م`}</td></tr>)}</tbody></table></div>
           <button type="button" disabled={printing} onClick={printReceipt} className="app-primary-button w-full">{printing ? "جارٍ الإرسال..." : "طباعة عبر التطبيق المحلي"}</button>
         </div>
       </div>}
-    </div>
+    </div>,
+    document.body
   );
 }

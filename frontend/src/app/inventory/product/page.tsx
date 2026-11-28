@@ -173,7 +173,7 @@ function ProductDetails() {
           <div className="grid gap-4 lg:grid-cols-2">
             {product.units.map(unit => <div key={unit.id} className="rounded-2xl border border-white/10 p-5 space-y-3">
               <div className="flex justify-between gap-3"><h3 className="font-bold">{unit.unit_name}</h3><span className="app-muted">= {unit.conversion_factor} {product.base_unit}</span></div>
-              <p className="font-mono text-primary text-sm" dir="ltr">{unit.barcode || "لا يوجد باركود"}</p>
+              <p className={`text-sm ${unit.barcode ? "font-mono text-primary" : "app-muted"}`} dir={unit.barcode ? "ltr" : "rtl"}>{unit.barcode || "لا يوجد باركود"}</p>
               <div className="grid grid-cols-2 gap-2">{unit.prices.map(price => <div key={price.price_level} className="text-sm rounded-xl bg-white/5 p-3">
                 <span className="app-muted">{priceNames[price.price_level] || price.price_level}: </span><strong>{price.price} ج.م</strong>
               </div>)}</div>

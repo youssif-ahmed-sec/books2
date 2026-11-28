@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { CountHistory, CountRecord, countErrorMessage, countStatusLabel, moneyText, quantityText, signedQuantity } from "@/lib/counts";
 import { errorMessage } from "@/lib/errors";
 import { notifySuccess } from "@/lib/notifications";
 import { refreshNotificationBell } from "@/lib/notificationEvents";
+import { useHydrated } from "@/lib/useHydrated";
 
 type Filter = "PENDING" | "APPROVED" | "REJECTED" | "ALL";
 const filters: { value: Filter; label: string }[] = [
@@ -30,6 +32,7 @@ function historyUrl(filter: Filter, target: string | null, offset = 0, limit = 5
 }
 
 export default function CountApprovalsPage() {
+  const hydrated = useHydrated();
   const [filter, setFilter] = useState<Filter>("PENDING");
   const [history, setHistory] = useState<CountHistory>({ items: [], total: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -166,11 +169,11 @@ export default function CountApprovalsPage() {
         </section>
       </div>
     </main>
-    {decision && selected && <div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label={decision === "approve" ? "تأكيد اعتماد الجرد" : "تأكيد رفض الجرد"}>
-      <div className="motion-dialog app-panel w-full max-w-md space-y-5 p-6"><h2 className="text-lg font-bold">{decision === "approve" ? "اعتماد فرق الجرد؟" : "رفض فرق الجرد؟"}</h2>
+    {decision && selected && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label={decision === "approve" ? "تأكيد اعتماد الجرد" : "تأكيد رفض الجرد"}>
+      <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-5 p-6"><h2 className="text-lg font-bold">{decision === "approve" ? "اعتماد فرق الجرد؟" : "رفض فرق الجرد؟"}</h2>
         <p className="app-muted text-sm leading-7">{selected.product_name} · {decision === "approve" ? `سيصبح الرصيد ${quantityText(selected.observed_quantity)} بعد التحقق من عدم تغيّره.` : "لن يتغير الرصيد، وسيصل سبب الرفض لمسؤول الجرد."}</p>
         {decision === "reject" && <div><label htmlFor="count-rejection-reason" className="mb-2 block text-sm">سبب الرفض</label><textarea id="count-rejection-reason" className="app-field min-h-24" maxLength={500} value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} /></div>}
         <div className="flex flex-wrap gap-2"><button type="button" className="app-primary-button" disabled={busy || (decision === "reject" && rejectionReason.trim().length < 3)} onClick={() => void decide()}>{busy ? "جارٍ الحفظ…" : "تأكيد القرار"}</button><button type="button" className="app-secondary-button" disabled={busy} onClick={() => { setDecision(null); setRejectionReason(""); }}>إلغاء</button></div>
-      </div></div>}
+      </div></div>, document.body)}
   </div>;
 }

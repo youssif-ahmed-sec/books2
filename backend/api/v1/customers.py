@@ -24,6 +24,7 @@ from models.order import Order, CustomerDebtAllocation
 from schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse, CreditLimitUpdate, InteractionCreate, InteractionResponse
 from schemas.payment import CustomerPaymentCreate, PaymentResponse
 from services.cash_register_service import open_shift
+from services.customer_phone import lock_customer_phone
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
 
@@ -113,9 +114,10 @@ async def create_customer(
     values = customer_in.model_dump()
     if values.get("phone"):
         values["phone"] = values["phone"].strip()
+        await lock_customer_phone(db, values["phone"])
         existing = (await db.execute(select(Customer.id).where(
             Customer.phone == values["phone"], Customer.is_deleted == False,
-        ))).scalar_one_or_none()
+        ).limit(1))).scalar_one_or_none()
         if existing is not None:
             raise HTTPException(status_code=409, detail="رقم التليفون مسجل لعميل بالفعل")
     if current_user.role != RoleEnum.ADMIN:
@@ -143,9 +145,27 @@ async def update_customer(
         raise HTTPException(status_code=403, detail="Admin access required to change customer pricing")
         
     changes = customer_in.model_dump(exclude_unset=True)
+    if "name" in changes:
+        name = " ".join((changes["name"] or "").split())
+        if len(name) < 2:
+            raise HTTPException(status_code=422, detail="اسم العميل يجب أن يكون حرفين على الأقل")
+        changes["name"] = name
+    if "phone" in changes:
+        phone = (changes["phone"] or "").strip() or None
+        if phone and phone != (customer.phone or "").strip():
+            await lock_customer_phone(db, phone)
+            existing = (await db.execute(select(Customer.id).where(
+                Customer.phone == phone, Customer.is_deleted == False, Customer.id != customer_id,
+            ).limit(1))).scalar_one_or_none()
+            if existing is not None:
+                raise HTTPException(status_code=409, detail="رقم التليفون مسجل لعميل آخر بالفعل")
+        changes["phone"] = phone
+    for field in ("whatsapp_number", "email", "address", "city", "notes"):
+        if field in changes:
+            changes[field] = (changes[field] or "").strip() or None
     if "address" in changes and customer.address and changes["address"] != customer.address:
         customer.addresses = list(dict.fromkeys([*(customer.addresses or []), customer.address]))
-    if current_user.role != RoleEnum.ADMIN and "customer_type" in changes:
+    if current_user.role != RoleEnum.ADMIN and "customer_type" in changes and changes["customer_type"] != customer.customer_type:
         changes["price_level"] = default_price_level(changes["customer_type"])
     for k, v in changes.items():
         setattr(customer, k, v)

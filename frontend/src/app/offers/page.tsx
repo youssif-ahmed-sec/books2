@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ProductSelect } from "@/components/ProductSelect";
 import { TopNavSearchPortal } from "@/lib/topNavSearchPortal";
 import { ZeroHintNumberInput } from "@/components/ZeroHintNumberInput";
@@ -8,6 +9,7 @@ import { fetchApi } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot";
 import { getUserRole } from "@/utils/auth";
+import { useHydrated } from "@/lib/useHydrated";
 
 const tiers = [
   { value: "Retail", label: "قطاعي" }, { value: "Semi Wholesale", label: "نصف جملة" },
@@ -23,6 +25,7 @@ const money = (amount: number) => Number.isFinite(amount) ? amount.toFixed(2) : 
 const tierName = (value: string | null) => tiers.find(tier => tier.value === value)?.label || "غير محدد";
 
 function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const hydrated = useHydrated();
   const [name, setName] = useState(offer?.name || "");
   const [lines, setLines] = useState<DraftLine[]>(() => offer?.components.map(line => ({
     key: crypto.randomUUID(), productId: line.component_id, unitId: line.unit_id || "",
@@ -95,8 +98,10 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
     finally { setBusy(false); }
   };
 
-  return <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-6" dir="rtl" role="dialog" aria-modal="true" aria-label={offer ? "تعديل العرض" : "إضافة عرض"}>
-    <div className="motion-dialog app-panel flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden">
+  if (!hydrated) return null;
+
+  return createPortal(<div className="motion-overlay fixed inset-0 z-[100] flex items-start sm:items-center justify-center bg-black/80 backdrop-blur-sm px-3 sm:px-6 pt-28 sm:pt-32 pb-4" dir="rtl" role="dialog" aria-modal="true" aria-label={offer ? "تعديل العرض" : "إضافة عرض"}>
+    <div className="motion-dialog app-panel app-dialog-surface flex max-h-[calc(100vh-8.5rem)] w-full max-w-5xl flex-col overflow-hidden">
       <header className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-7">
         <div><h2 className="text-xl font-bold">{offer ? "تعديل العرض" : "عرض جديد"}</h2></div>
         <button type="button" onClick={onClose} className="app-icon-button" aria-label="إغلاق"><span className="material-symbols-outlined">close</span></button>
@@ -140,10 +145,11 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
         </aside>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 export default function OffersPage() {
+  const hydrated = useHydrated();
   const [offers, setOffers] = useState<Offer[]>(() => readSectionSnapshot<Offer[]>("offers") || []);
   const [loading, setLoading] = useState(() => !readSectionSnapshot("offers"));
   const [error, setError] = useState("");
@@ -185,6 +191,6 @@ export default function OffersPage() {
         })}</div>}
     </main>
     {editing && <OfferEditor offer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={load} />}
-    {deleting && <div className="motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="تأكيد حذف العرض"><div className="motion-dialog app-panel w-full max-w-md space-y-4 p-6"><h2 className="text-lg font-bold">حذف «{deleting.name}»؟</h2><p className="app-muted text-sm">سيختفي العرض من القائمة والبيع، مع بقاء سجل العمليات السابقة.</p>{error && <p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex flex-wrap gap-2"><button type="button" disabled={!!busyId} onClick={() => void remove()} className="app-primary-button">تأكيد الحذف</button><button type="button" onClick={() => setDeleting(null)} className="app-secondary-button">إلغاء</button></div></div></div>}
+    {deleting && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تأكيد حذف العرض"><div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-4 p-6"><h2 className="text-lg font-bold">حذف «{deleting.name}»؟</h2><p className="app-muted text-sm">سيختفي العرض من القائمة والبيع، مع بقاء سجل العمليات السابقة.</p>{error && <p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex flex-wrap gap-2"><button type="button" disabled={!!busyId} onClick={() => void remove()} className="app-primary-button">تأكيد الحذف</button><button type="button" onClick={() => setDeleting(null)} className="app-secondary-button">إلغاء</button></div></div></div>, document.body)}
   </div>;
 }

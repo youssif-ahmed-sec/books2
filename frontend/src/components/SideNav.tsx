@@ -186,7 +186,7 @@ export default function SideNav() {
         aria-label={mobileOpen ? "إغلاق القائمة" : "فتح القائمة"}
         aria-expanded={mobileOpen}
         onClick={() => setMobileMenu({ path: pathname, open: !mobileOpen })}
-        className="fixed right-8 top-8 z-[70] flex h-10 w-10 items-center justify-center rounded-full bg-primary text-white xl:hidden shadow-lg"
+        className={`fixed right-8 top-8 ${mobileOpen ? "z-[65]" : "z-[45]"} flex h-10 w-10 items-center justify-center rounded-full bg-primary text-white xl:hidden shadow-lg`}
       >
         <span className="material-symbols-outlined">{mobileOpen ? "close" : "menu"}</span>
       </button>
@@ -197,13 +197,13 @@ export default function SideNav() {
           type="button"
           aria-label="إغلاق القائمة"
           onClick={() => setMobileMenu({ path: pathname, open: false })}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm xl:hidden transition-opacity"
+          className="fixed inset-0 z-[55] bg-black/85 backdrop-blur-sm xl:hidden transition-opacity"
         />
       )}
 
       {/* Side Navigation Drawer */}
       <aside
-        className={`app-side-nav fixed bottom-0 right-0 top-0 z-[60] w-[min(22rem,88vw)] overflow-hidden rounded-none transition-transform duration-200 xl:bottom-4 xl:right-4 xl:top-4 xl:w-72 xl:rounded-2xl ${
+        className={`app-side-nav fixed bottom-0 right-0 top-0 z-[60] xl:z-40 w-[min(22rem,88vw)] overflow-hidden rounded-none transition-transform duration-200 xl:bottom-4 xl:right-4 xl:top-4 xl:w-72 xl:rounded-2xl ${
           mobileOpen ? "translate-x-0" : "translate-x-full"
         } xl:translate-x-0`}
       >

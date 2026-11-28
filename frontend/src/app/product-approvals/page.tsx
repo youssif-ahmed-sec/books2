@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { fetchApi } from "@/lib/api";
 import { getCurrentUser } from "@/lib/currentUser";
 import { notifyError, notifySuccess } from "@/lib/notifications";
 import { refreshNotificationBell } from "@/lib/notificationEvents";
+import { useHydrated } from "@/lib/useHydrated";
 
 type Approval = {
   id: string; product_id: string; product_name: string; action: "UPDATE" | "DELETE";
@@ -54,6 +56,7 @@ function sameUnits(before: ReviewUnit[], after: ReviewUnit[]): boolean {
 }
 
 function ProductApprovalsContent() {
+  const hydrated = useHydrated();
   const selectedId = useSearchParams().get("request");
   const [isAdmin, setIsAdmin] = useState(false);
   const [rows, setRows] = useState<Approval[]>([]);
@@ -240,7 +243,7 @@ function ProductApprovalsContent() {
         </section>
       </div>
     </main>
-    {decision && selected && <div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true"><div className="motion-dialog app-panel w-full max-w-md space-y-4 p-6"><h2 className="text-lg font-bold">{decision === "approve" ? "تأكيد الموافقة؟" : decision === "cancel" ? "إلغاء الطلب؟" : "رفض الطلب؟"}</h2><p className="app-muted text-sm">{decision === "approve" ? "سيُفحص المنتج مرة أخرى قبل تطبيق التغيير. إذا تغيّر منذ تقديم الطلب سيتوقف الاعتماد." : decision === "cancel" ? "لن يتغير المنتج، وسيبقى الطلب في السجل بحالة ملغي." : "لن يتغير المنتج، وسيصل سبب الرفض لأمين المخزن."}</p>{decision === "reject" && <label className="block text-sm">سبب الرفض<textarea className="app-field mt-2 min-h-24" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label>}<div className="flex gap-3"><button type="button" className="app-primary-button" disabled={busy || (decision === "reject" && reason.trim().length < 3)} onClick={() => void decide()}>{busy ? "جارٍ الحفظ…" : "تأكيد"}</button><button type="button" className="app-secondary-button" disabled={busy} onClick={() => setDecision(null)}>إلغاء</button></div></div></div>}
+    {decision && selected && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true"><div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-4 p-6"><h2 className="text-lg font-bold">{decision === "approve" ? "تأكيد الموافقة؟" : decision === "cancel" ? "إلغاء الطلب؟" : "رفض الطلب؟"}</h2><p className="app-muted text-sm">{decision === "approve" ? "سيُفحص المنتج مرة أخرى قبل تطبيق التغيير. إذا تغيّر منذ تقديم الطلب سيتوقف الاعتماد." : decision === "cancel" ? "لن يتغير المنتج، وسيبقى الطلب في السجل بحالة ملغي." : "لن يتغير المنتج، وسيصل سبب الرفض لأمين المخزن."}</p>{decision === "reject" && <label className="block text-sm">سبب الرفض<textarea className="app-field mt-2 min-h-24" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label>}<div className="flex gap-3"><button type="button" className="app-primary-button" disabled={busy || (decision === "reject" && reason.trim().length < 3)} onClick={() => void decide()}>{busy ? "جارٍ الحفظ…" : "تأكيد"}</button><button type="button" className="app-secondary-button" disabled={busy} onClick={() => setDecision(null)}>إلغاء</button></div></div></div>, document.body)}
   </div>;
 }
 

@@ -3,13 +3,16 @@
 import { notifyError } from "@/lib/notifications";
 
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useConfirmAction } from "@/components/ConfirmationProvider";
+import { useHydrated } from "@/lib/useHydrated";
 
 interface Brand { id: string; name_ar: string; name_en: string }
 
 export default function BrandsManagement() {
+  const hydrated = useHydrated();
   const confirmAction = useConfirmAction();
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,15 +125,15 @@ export default function BrandsManagement() {
       <div className="glass rounded-3xl hi-fi-shadow border border-white/5 overflow-hidden">
         <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
           <table className="w-full text-right border-collapse min-w-[600px]">
-            <thead>
-              <tr className="bg-surface-container-low/50 border-b border-white/5">
-                <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-right w-[40%]">
-                  الاسم (عربي)
+            <thead className="app-table-head border-b border-white/5">
+              <tr>
+                <th className="px-8 py-5 text-sm font-bold text-right w-[40%]">
+                  الاسم بالعربية
                 </th>
-                <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-right w-[40%]">
-                  الاسم (إنجليزي)
+                <th className="px-8 py-5 text-sm font-bold text-right w-[40%]">
+                  الاسم بالإنجليزية
                 </th>
-                <th className="px-8 py-5 text-sm font-bold text-[#e2bfb0]/80 text-center w-[20%]">
+                <th className="px-8 py-5 text-sm font-bold text-center w-[20%]">
                   إجراءات
                 </th>
               </tr>
@@ -180,10 +183,10 @@ export default function BrandsManagement() {
       </div>
 
       {/* Inline Form Modal */}
-      {showForm && (
-        <div className="motion-overlay fixed inset-0 z-50 flex items-center justify-center" dir="rtl">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeForm} />
-          <div className="relative w-full max-w-md bg-surface-container-low border border-white/10 rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
+      {showForm && hydrated && createPortal(
+        <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center p-4" dir="rtl" role="dialog" aria-modal="true" aria-label={editingBrand ? "تعديل العلامة التجارية" : "إضافة علامة تجارية جديدة"}>
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeForm} />
+          <div className="app-dialog-surface relative w-full max-w-md bg-[var(--color-surface-container-low)] border border-white/10 rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
             <div className="flex items-center justify-between p-6 border-b border-white/10">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary">
@@ -249,7 +252,8 @@ export default function BrandsManagement() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

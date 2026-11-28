@@ -3,6 +3,7 @@
 import { notifyError } from "@/lib/notifications";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,6 +12,7 @@ import { LoadingTableRows } from "@/components/LoadingState";
 import { useSectionSearchSelection } from "@/lib/useSectionSearchSelection";
 import AdminGate from "@/components/AdminGate";
 import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot";
+import { useHydrated } from "@/lib/useHydrated";
 
 const transactionSchema = z.object({
   type: z.enum(["expense", "income"]),
@@ -29,6 +31,7 @@ export default function FinancialsPage() {
 }
 
 function FinancialsContent() {
+  const hydrated = useHydrated();
   const [expenses, setExpenses] = useState<Expense[]>(() => readSectionSnapshot<{ expenses: Expense[] }>("financials")?.expenses || []);
   const [incomes, setIncomes] = useState<Income[]>(() => readSectionSnapshot<{ incomes: Income[] }>("financials")?.incomes || []);
   const [loading, setLoading] = useState(() => !readSectionSnapshot("financials"));
@@ -208,10 +211,10 @@ function FinancialsContent() {
         </div>
       </div>
 
-      {isSlideoverOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsSlideoverOpen(false)}></div>
-          <div className="relative w-full max-w-md bg-surface-container-low h-full shadow-2xl border-r border-white/10 flex flex-col animate-slide-in-right">
+      {isSlideoverOpen && hydrated && createPortal(
+        <div className="fixed inset-0 z-[100] flex justify-end" role="dialog" aria-modal="true" aria-label={watchType === "expense" ? "إضافة مصروف" : "إضافة إيراد"}>
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setIsSlideoverOpen(false)}></div>
+          <div className="app-dialog-surface relative w-full max-w-md bg-[var(--color-surface-container-low)] h-full shadow-2xl border-r border-white/10 flex flex-col animate-slide-in-right">
             <div className="flex items-center justify-between p-6 border-b border-white/10">
               <h2 className="text-xl font-bold text-white">
                 {watchType === "expense" ? "إضافة مصروف" : "إضافة إيراد"}
@@ -248,7 +251,8 @@ function FinancialsContent() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
         </div>
       </main>

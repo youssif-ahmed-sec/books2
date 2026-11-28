@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { sendLocalPrint } from "@/lib/localPrint";
 import { ProductSelect } from "@/components/ProductSelect";
 import { ZeroHintNumberInput } from "@/components/ZeroHintNumberInput";
 import { emptyBarcodeScanCapture, englishBarcodeFromScan, recordBarcodeScanKey } from "@/lib/barcodeScanner";
 import { TopNavSearchPortal } from "@/lib/topNavSearchPortal";
+import { useHydrated } from "@/lib/useHydrated";
 
 type Choice = { id: string; name?: string };
 type Product = { id: string; name_ar: string; sku: string; barcode?: string; base_unit: string; cost?: number | string; supplier_id?: string; is_bundle?: boolean; units?: Array<{ barcode?: string }> };
@@ -19,6 +21,7 @@ type Receipt = {
 };
 
 export default function ReceiveStockPanel({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const hydrated = useHydrated();
   const [suppliers, setSuppliers] = useState<Choice[]>([]);
   const [warehouses, setWarehouses] = useState<Choice[]>([]);
   const [warehousesLoaded, setWarehousesLoaded] = useState(false);
@@ -169,9 +172,11 @@ export default function ReceiveStockPanel({ onClose, onSaved }: { onClose: () =>
     }
   }
 
-  return (
-    <div className="motion-overlay fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" dir="rtl">
-      <div className="motion-dialog app-panel w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-7 space-y-5">
+  if (!hydrated) return null;
+
+  return createPortal(
+    <div className="motion-overlay fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-start sm:items-center justify-center px-3 sm:px-5 pt-28 sm:pt-32 pb-4" dir="rtl" role="dialog" aria-modal="true" aria-label={receipt ? "فاتورة استلام المخزون" : "استلام مخزون"}>
+      <div className="motion-dialog app-panel app-dialog-surface w-full max-w-3xl max-h-[calc(100vh-8.5rem)] overflow-y-auto p-5 sm:p-7 space-y-5">
         <div className="flex items-center justify-between gap-3">
           <div><h2 className="text-xl font-bold">{receipt ? "فاتورة استلام المخزون" : "استلام مخزون"}</h2>
             {receipt && <p className="app-muted text-sm">رقم {receipt.public_number}</p>}</div>
@@ -181,7 +186,7 @@ export default function ReceiveStockPanel({ onClose, onSaved }: { onClose: () =>
           <div className="grid gap-2 sm:grid-cols-2 text-sm"><p>المورد: <strong>{receipt.supplier_name}</strong></p><p>المخزن: <strong>{receipt.warehouse_name}</strong></p>
             <p>التاريخ: <strong>{new Date(receipt.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</strong></p>
             {receipt.supplier_document && <p>مستند المورد: <strong>{receipt.supplier_document}</strong></p>}</div>
-          <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full text-sm text-right"><thead className="bg-white/5"><tr><th className="p-3">الصنف</th><th className="p-3">الوحدة الأساسية</th><th className="p-3">الكمية المستلمة</th><th className="p-3">سعر شراء القطعة</th></tr></thead>
+          <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full text-sm text-right"><thead className="app-table-head"><tr><th className="p-3">الصنف</th><th className="p-3">الوحدة الأساسية</th><th className="p-3">الكمية المستلمة</th><th className="p-3">سعر شراء القطعة</th></tr></thead>
             <tbody>{receipt.lines.map(line => <tr key={line.product_id} className="border-t border-white/10"><td className="p-3">{line.product_name}</td><td className="p-3">{line.unit_name}</td><td className="p-3">{line.quantity}</td><td className="p-3 whitespace-nowrap">{line.unit_cost == null ? "—" : `${Number(line.unit_cost).toFixed(2)} ج.م`}</td></tr>)}</tbody></table></div>
           <button type="button" disabled={printing} onClick={printReceipt} className="app-primary-button w-full">{printing ? "جارٍ الإرسال..." : "طباعة فاتورة الاستلام عبر التطبيق المحلي"}</button>
         </> : <>
@@ -200,20 +205,21 @@ export default function ReceiveStockPanel({ onClose, onSaved }: { onClose: () =>
               }
               const code = englishBarcodeFromScan(scanKeys.current, event.currentTarget.value.trim());
               if (code) { scannedSearch.current = code; setSearch(code); }
-            }} placeholder="امسح الباركود (علبة أو وحدة) أو اكتب اسم الصنف للاستلام" aria-label="بحث صنف الاستلام" className="app-search app-search-focus min-w-0 flex-1 rounded-full px-4" />
+            }} placeholder="امسح الباركود أو اكتب اسم الصنف للاستلام" aria-label="بحث صنف الاستلام" className="app-search app-search-focus min-w-0 flex-1 rounded-full px-4" />
               <button type="submit" className="app-secondary-button !px-3">إضافة</button></div></form></TopNavSearchPortal>
           {matches.length > 0 && <div className="max-h-44 overflow-y-auto rounded-xl border border-white/10" role="listbox" aria-label="الأصناف المطابقة">{matches.map(product =>
             <button type="button" role="option" aria-selected="false" key={product.id} onClick={() => addProduct(product)} className="block w-full border-b border-white/10 px-3 py-2 text-right hover:bg-white/10">{product.name_ar} <span className="app-muted text-xs">{product.sku}</span></button>)}</div>}
-          <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full text-sm text-right"><thead className="bg-white/5"><tr><th className="p-3">الصنف</th><th className="p-3">الكمية بالوحدة الأساسية</th><th className="p-3">سعر شراء القطعة (اختياري)</th><th className="p-3">حذف</th></tr></thead><tbody>
-            {lines.length === 0 ? <tr><td colSpan={4} className="p-5 text-center app-muted">لم تُضف أصناف بعد</td></tr> : lines.map(line => <tr key={line.product.id} className="border-t border-white/10"><td className="p-3">{line.product.name_ar} <span className="app-muted">({line.product.base_unit})</span></td>
+          <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full text-sm text-right"><thead className="app-table-head"><tr><th className="p-3">الصنف</th><th className="p-3">الكمية بالوحدة الأساسية</th><th className="p-3">سعر شراء القطعة · اختياري</th><th className="p-3">حذف</th></tr></thead><tbody>
+            {lines.length === 0 ? <tr><td colSpan={4} className="p-5 text-center app-muted">لم تُضف أصناف بعد</td></tr> : lines.map(line => <tr key={line.product.id} className="border-t border-white/10"><td className="p-3">{line.product.name_ar} <span className="app-muted">· {line.product.base_unit}</span></td>
               <td className="p-3"><ZeroHintNumberInput aria-label={`كمية ${line.product.name_ar}`} min="0.01" max="99999999" step="0.01" value={line.quantity} onChange={event => setLines(previous => previous.map(item => item.product.id === line.product.id ? { ...item, quantity: event.target.value } : item))} className="app-field w-28 text-center" /></td>
-              <td className="p-3"><ZeroHintNumberInput aria-label={`سعر شراء القطعة من ${line.product.name_ar}`} placeholder="0.00 (اختياري)" min="0" max="999999999" step="0.01" value={line.unitCost} onChange={event => setLines(previous => previous.map(item => item.product.id === line.product.id ? { ...item, unitCost: event.target.value } : item))} className="app-field w-32 text-center" /></td>
+              <td className="p-3"><ZeroHintNumberInput aria-label={`سعر شراء القطعة من ${line.product.name_ar}`} placeholder="0.00 · اختياري" min="0" max="999999999" step="0.01" value={line.unitCost} onChange={event => setLines(previous => previous.map(item => item.product.id === line.product.id ? { ...item, unitCost: event.target.value } : item))} className="app-field w-32 text-center" /></td>
               <td className="p-3"><button type="button" aria-label={`حذف ${line.product.name_ar}`} onClick={() => setLines(previous => previous.filter(item => item.product.id !== line.product.id))} className="text-red-300 hover:text-red-200">حذف</button></td></tr>)}</tbody></table></div>
           <label className="app-muted block text-sm">رقم مستند المورد · اختياري<input value={reference} onChange={event => setReference(event.target.value)} className="app-field mt-1" /></label>
           <button type="button" disabled={saving || warehouses.length === 0 || lines.length === 0} onClick={save} className="app-primary-button w-full">{saving ? "جارٍ الحفظ..." : "حفظ فاتورة الاستلام"}</button>
         </>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

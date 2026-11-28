@@ -15,11 +15,11 @@ from models.customer import Customer
 from models.sale_correction import SaleCorrection
 from models.user import RoleEnum, User
 from services.sale_correction_execution import apply_correction_settlement, preview_correction_settlement
+from services.customer_phone import find_customer_by_phone
 from services.sale_correction_requests import (CorrectionProposal, create_correction_request,
-                                                ensure_supported_request, reject_correction_request, request_correction_rereview,
+                                                ensure_supported_request, quote_correction_proposal, reject_correction_request, request_correction_rereview,
                                                 review_correction_request, withdraw_correction_request)
 from services.sale_correction_pricing import CorrectionLines, resolve_correction_prices
-from services.sale_correction_quote import quote_correction
 
 router = APIRouter(prefix="/sale-corrections", tags=["Sale corrections"])
 
@@ -76,6 +76,10 @@ def _error(exc: Exception) -> HTTPException:
         "Review and confirm the current settlement amounts first.": "راجع مبالغ التسوية الحالية وأكدها أولًا.",
         "Open a cash register shift before cash transactions.": "افتح ورديتك قبل تسوية المبلغ النقدي.",
         "Changing the customer needs manual financial review.": "تغيير العميل يحتاج مراجعة مالية يدوية.",
+        "More than one customer uses this phone.": "الرقم مسجل لأكثر من عميل. راجع السجلات المكررة قبل التعديل.",
+        "This phone belongs to an inactive customer.": "الرقم يخص عميلًا غير نشط. راجع حسابه قبل التعديل.",
+        "The customer for this phone has changed; review a new proposal.": "العميل المرتبط بالرقم اتغير. اعمل طلب تعديل جديد.",
+        "A new customer has no credit limit for the remaining balance.": "العميل الجديد ليس له حد ائتماني يسمح بالمبلغ المتبقي.",
         "This correction payment method needs manual review.": "طريقة الدفع تحتاج مراجعة مالية يدوية.",
         "The original bundle or cost needs manual review.": "الباقة أو التكلفة الأصلية تحتاج مراجعة يدوية.",
         "A product is unavailable or a bundle needs manual review.": "أحد الأصناف غير متاح أو الباقة تحتاج مراجعة يدوية.",
@@ -124,9 +128,10 @@ async def list_requests(limit: int = Query(50, ge=1, le=100), offset: int = Quer
         item["requester_name"] = requesters.get(row.requested_by, "مستخدم")
         old_customer = row.original_snapshot["order"].get("customer_id")
         new_customer = row.proposal.get("customer_id")
-        item["customer_changed"] = old_customer != new_customer
+        new_customer_name = row.proposal.get("new_customer_name")
+        item["customer_changed"] = bool(new_customer_name) or old_customer != new_customer
         item["original_customer_name"] = customers.get(old_customer, "عميل نقدي" if not old_customer else "عميل غير متاح")
-        item["corrected_customer_name"] = customers.get(new_customer, "عميل نقدي" if not new_customer else "عميل غير متاح")
+        item["corrected_customer_name"] = new_customer_name or customers.get(new_customer, "عميل نقدي" if not new_customer else "عميل غير متاح")
         item["priced_lines"] = [{**line, "product_name": products.get(line["product_id"], "صنف غير متاح"),
                                   "unit_name": units.get(line["unit_id"], "وحدة غير متاحة")}
                                  for line in row.priced_lines]
@@ -148,6 +153,17 @@ async def search_customers(q: str = Query(min_length=2, max_length=120), limit: 
         .order_by(Customer.name, Customer.id).limit(limit))).all()
     return [{"id": str(id), "name": name, "phone": phone, "address": address, "addresses": addresses or []}
             for id, name, phone, address, addresses in rows]
+
+
+@router.get("/customer-by-phone")
+async def customer_by_phone(phone: str = Query(pattern=r"^[0-9]{11}$"), db: AsyncSession = Depends(get_db),
+                            _user: User = Depends(require_pos_orders_access)):
+    try:
+        customer = await find_customer_by_phone(db, phone)
+    except ValueError as exc:
+        raise _error(exc) from exc
+    return {"customer": {"id": str(customer.id), "name": customer.name, "phone": customer.phone,
+                         "address": customer.address, "addresses": customer.addresses or []} if customer else None}
 
 
 @router.post("", status_code=201)
@@ -179,7 +195,7 @@ async def quote_request(payload: CorrectionInput, db: AsyncSession = Depends(get
     try:
         await ensure_supported_request(db, order, payload.proposal, user)
         lines = await resolve_correction_prices(db, order.id, CorrectionLines(items=payload.proposal.items))
-        quote = quote_correction(payload.proposal, lines)
+        quote = quote_correction_proposal(payload.proposal, lines)
         return {"quote": quote.as_json(), "items": [{"unit_price": str(line.unit_price),
             "quantity": str(line.quantity), "original_item_id": str(line.original_item_id) if line.original_item_id else None}
             for line in lines]}

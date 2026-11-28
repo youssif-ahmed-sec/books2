@@ -75,8 +75,8 @@ function CategoryModal({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="motion-overlay fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" dir="rtl">
-      <div className="motion-dialog bg-surface-container-low border border-white/10 rounded-3xl p-8 max-w-md w-full relative">
+    <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label={mode === "add" ? "إضافة تصنيف رئيسي" : "تعديل التصنيف"}>
+      <div className="motion-dialog app-dialog-surface bg-[var(--color-surface-container-low)] border border-white/10 rounded-3xl p-8 max-w-md w-full relative">
         <button onClick={onClose} className="absolute top-4 left-4 text-on-surface-variant hover:text-white">
           <span className="material-symbols-outlined">close</span>
         </button>
@@ -141,9 +141,9 @@ function SubcategoryModal({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="motion-overlay fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" dir="rtl">
-      <div className="motion-dialog bg-surface-container-low border border-white/10 rounded-3xl p-8 max-w-md w-full relative">
-        <button onClick={onClose} className="absolute top-4 left-4 text-on-surface-variant hover:text-white">
+    <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label={mode === "add" ? "إضافة تصنيف فرعي" : "تعديل التصنيف الفرعي"}>
+      <div className="motion-dialog app-dialog-surface bg-[var(--color-surface-container-low)] border border-white/10 rounded-3xl p-8 max-w-md w-full relative">
+        <button type="button" aria-label="إغلاق" onClick={onClose} className="absolute top-4 left-4 text-on-surface-variant hover:text-white">
           <span className="material-symbols-outlined">close</span>
         </button>
         <h3 className="text-xl font-bold text-white mb-6">{mode === "add" ? "إضافة تصنيف فرعي" : "تعديل التصنيف الفرعي"}</h3>

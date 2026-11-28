@@ -24,8 +24,10 @@ from services.notification_service import notify_user
 from services.order_service import OrderService
 from services.return_service import ReturnService
 from services.sale_correction_pricing import CorrectionLines, _component_signature, resolve_correction_prices
-from services.sale_correction_quote import quote_correction
-from services.sale_correction_requests import CorrectionProposal, _priced_lines_json
+from services.customer_phone import lock_customer_phone
+from services.sale_correction_requests import (
+    CorrectionProposal, _priced_lines_json, quote_correction_proposal, validate_correction_customer_phone,
+)
 from services.sale_correction_settlement import PaymentDelta, payment_deltas
 from services.sale_correction_snapshot import capture_sale_snapshot, snapshot_fingerprint
 from services.sale_review import review_signature
@@ -53,7 +55,7 @@ class PreparedCorrection:
                 "corrected_customer_name": self.corrected_customer_name}
 
 
-async def _prepare(db: AsyncSession, row: SaleCorrection, user: User) -> PreparedCorrection:
+async def _prepare(db: AsyncSession, row: SaleCorrection, user: User, *, lock_phone: bool = False) -> PreparedCorrection:
     if row.status != "AWAITING_SETTLEMENT":
         raise ValueError("The correction has not been approved for settlement.")
     _, current_hash = await capture_sale_snapshot(db, row.order_id)
@@ -66,7 +68,9 @@ async def _prepare(db: AsyncSession, row: SaleCorrection, user: User) -> Prepare
     if reviewer is None or reviewer.role != RoleEnum.ADMIN or not reviewer.is_active or reviewer.is_deleted:
         raise ValueError("An active manager must review the correction again.")
     proposal = CorrectionProposal.model_validate(row.proposal)
-    customer_changed = proposal.customer_id != original.customer_id
+    if lock_phone and proposal.customer_phone:
+        await lock_customer_phone(db, proposal.customer_phone)
+    customer_changed = proposal.new_customer_name is not None or proposal.customer_id != original.customer_id
     customer_ids = {customer_id for customer_id in (original.customer_id, proposal.customer_id) if customer_id is not None}
     customers = {customer.id: customer for customer in (await db.execute(select(Customer).where(
         Customer.id.in_(customer_ids),
@@ -74,12 +78,13 @@ async def _prepare(db: AsyncSession, row: SaleCorrection, user: User) -> Prepare
     if (set(customers) != customer_ids or any(customer.is_deleted for customer in customers.values())
             or (proposal.customer_id is not None and not customers[proposal.customer_id].is_active)):
         raise ValueError("The original or corrected customer is unavailable.")
+    await validate_correction_customer_phone(db, proposal)
     if proposal.payment_method not in ("Cash", "Credit Card", "Instapay", "Wallet", "Deferred Payment"):
         raise ValueError("This correction payment method needs manual review.")
     lines = await resolve_correction_prices(db, row.order_id, CorrectionLines(items=proposal.items))
     if _priced_lines_json(lines) != row.priced_lines:
         raise ValueError("The proposed product prices, units, cost or tax changed; review a new proposal.")
-    new_quote = quote_correction(proposal, lines)
+    new_quote = quote_correction_proposal(proposal, lines)
     if new_quote.as_json() != row.proposed_quote:
         raise ValueError("The proposed financial amounts changed; review a new proposal.")
     old_quote = await prepare_simple_cancellation(db, order_id=original.id, request_id=row.id, actor_id=user.id,
@@ -186,7 +191,7 @@ async def _prepare(db: AsyncSession, row: SaleCorrection, user: User) -> Prepare
         await open_shift(db, user.id)
     adjustments = [{"kind": delta.kind, "method": delta.method, "amount": str(delta.amount)} for delta in deltas]
     original_name = customers[original.customer_id].name if original.customer_id else "عميل نقدي"
-    corrected_name = customers[proposal.customer_id].name if proposal.customer_id else "عميل نقدي"
+    corrected_name = customers[proposal.customer_id].name if proposal.customer_id else proposal.new_customer_name or "عميل نقدي"
     fingerprint = snapshot_fingerprint({"request_id": str(row.id), "original": row.original_fingerprint,
                                         "proposal": row.proposal_fingerprint, "quote": new_quote.as_json(),
                                         "lines": row.priced_lines, "adjustments": adjustments,
@@ -217,9 +222,19 @@ async def apply_correction_settlement(db: AsyncSession, request_id: UUID, user: 
             if not confirmed or row.settlement_fingerprint != fingerprint:
                 raise ValueError("The correction was settled with a different confirmation.")
             return row
-        prepared = await _prepare(db, row, user)
+        prepared = await _prepare(db, row, user, lock_phone=True)
         if not confirmed or fingerprint != prepared.fingerprint:
             raise ValueError("Review and confirm the current settlement amounts first.")
+
+        proposal = prepared.proposal
+        if proposal.new_customer_name is not None:
+            customer = Customer(name=proposal.new_customer_name, phone=proposal.customer_phone,
+                                address=(proposal.customer_address or "").strip() or None)
+            db.add(customer)
+            await db.flush()
+            db.add(AuditLog(user_id=user.id, action="CREATE_CUSTOMER", entity_type="Customer",
+                            entity_id=str(customer.id)))
+            proposal = proposal.model_copy(update={"customer_id": customer.id, "new_customer_name": None})
 
         async def suppress_original_payment(_session, _order, result, difference):
             if difference != -(prepared.old_quote.refund_amount + prepared.old_quote.debt_amount):
@@ -236,8 +251,8 @@ async def apply_correction_settlement(db: AsyncSession, request_id: UUID, user: 
 
         returned = await ReturnService._process_once(db, prepared.old_quote.payload, user.id,
             request_fingerprint(prepared.old_quote.payload), commit=False, settlement_override=suppress_original_payment)
-        corrected = await OrderService._create_order_once(db, prepared.proposal, user.id,
-            request_fingerprint(prepared.proposal), commit=False, correction_lines=prepared.lines,
+        corrected = await OrderService._create_order_once(db, proposal, user.id,
+            request_fingerprint(proposal, exclude=proposal.absent_phone_fields()), commit=False, correction_lines=prepared.lines,
             original_order_id=prepared.original.id, pricing_user_id=row.reviewed_by, defer_payment=True)
         corrected_order = (await db.execute(select(Order).where(Order.id == corrected["id"]).with_for_update())).scalar_one()
         if Decimal(str(corrected_order.total_amount)) != prepared.new_quote.total:

@@ -3,6 +3,7 @@
 import { notifyError, notifySuccess } from "@/lib/notifications";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { fetchApi } from "@/lib/api";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,10 +21,11 @@ import { formatCurrency } from "@/lib/formatters";
 import { printCustomerStatement } from "@/lib/customerStatementPrint";
 import { openWhatsApp } from "@/lib/whatsapp";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
+import { useHydrated } from "@/lib/useHydrated";
 
 const customerSchema = z.object({
-  name: z.string().min(2, "الاسم مطلوب (أكثر من حرفين)"),
-  phone: z.string().min(1, "رقم الهاتف مطلوب"),
+  name: z.string().trim().min(2, "الاسم مطلوب · حرفان على الأقل"),
+  phone: z.string().trim().optional().or(z.literal("")),
   whatsapp_number: z.string().optional(),
   city: z.string().optional(),
   email: z.string().email("البريد الإلكتروني غير صالح").optional().or(z.literal("")),
@@ -72,6 +74,7 @@ const needsNextDueDate = (dues: CustomerDues | null, amount: number) => {
 };
 
 export default function CustomersPage() {
+  const hydrated = useHydrated();
   const confirmAction = useConfirmAction();
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [customers, setCustomers] = useState<Customer[]>(() => readSectionSnapshot<Customer[]>("customers-list") || []);
@@ -181,8 +184,8 @@ export default function CustomersPage() {
   const openEdit = (customer: Customer) => {
     setEditingCustomer(customer);
     reset({
-      name: customer.name,
-      phone: customer.phone,
+      name: customer.name || "",
+      phone: customer.phone || "",
       whatsapp_number: customer.whatsapp_number || "",
       city: customer.city || "",
       email: customer.email || "",
@@ -198,11 +201,26 @@ export default function CustomersPage() {
   };
 
   const onSubmit = async (data: CustomerFormValues) => {
+    const cleanPhone = (data.phone || "").trim();
+    if (!editingCustomer && !cleanPhone) {
+      notifyError("رقم الهاتف مطلوب عند إضافة عميل جديد");
+      return;
+    }
     try {
       const { credit_limit, price_level, tagsText, interestsText, ...customerFields } = data;
       const tags = (tagsText || "").split(",").map(value => value.trim()).filter(Boolean);
       const favorite_categories = (interestsText || "").split(",").map(value => value.trim()).filter(Boolean);
-      const customerData = userRole === "ADMIN" ? { ...customerFields, price_level, tags, favorite_categories } : { ...customerFields, tags, favorite_categories };
+      const normalizedFields = {
+        ...customerFields,
+        name: customerFields.name.trim(),
+        phone: cleanPhone || null,
+        whatsapp_number: (customerFields.whatsapp_number || "").trim() || null,
+        city: (customerFields.city || "").trim() || null,
+        email: (customerFields.email || "").trim() || null,
+        address: (customerFields.address || "").trim() || null,
+        notes: (customerFields.notes || "").trim() || null,
+      };
+      const customerData = userRole === "ADMIN" ? { ...normalizedFields, price_level, tags, favorite_categories } : { ...normalizedFields, tags, favorite_categories };
       let savedCustomer: Customer;
       if (editingCustomer) {
         savedCustomer = await fetchApi(`/customers/${editingCustomer.id}`, {
@@ -223,10 +241,11 @@ export default function CustomersPage() {
       }
       const updatedCustomers = await loadCustomers();
       if (profileCustomer?.id === savedCustomer.id) setProfileCustomer(updatedCustomers?.find(customer => customer.id === savedCustomer.id) || savedCustomer);
+      notifySuccess(editingCustomer ? "تم تحديث بيانات العميل بنجاح" : "تم إضافة العميل بنجاح");
       setIsSlideoverOpen(false);
     } catch (err) {
       console.error("Failed to save customer:", err);
-      notifyError("حدث خطأ أثناء الحفظ");
+      notifyError(errorMessage(err, "حدث خطأ أثناء الحفظ"));
     }
   };
 
@@ -334,7 +353,7 @@ export default function CustomersPage() {
   const exportVisibleCustomers = () => {
     try {
       exportCustomers(filteredCustomers.map(customer => ({
-        name: customer.name, phone: customer.phone, type: customerTypeLabels[customer.customer_type] || customer.customer_type,
+        name: customer.name, phone: customer.phone || "", type: customerTypeLabels[customer.customer_type] || customer.customer_type,
         city: customer.city || "", purchases: Number(customer.total_purchases || 0),
         balance: Number(customer.balance || 0), creditLimit: Number(customer.credit_limit || 0),
       })), exportFormat);
@@ -391,8 +410,8 @@ export default function CustomersPage() {
             </div>)}</div>
           </section>}
 
-          {userRole === "ADMIN" && duplicateGroups !== null && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setDuplicateGroups(null); }}>
-            <section className="app-panel max-h-[85vh] w-full max-w-xl space-y-4 overflow-y-auto p-4 sm:p-5" role="dialog" aria-modal="true" aria-label="مراجعة العملاء المكررين">
+          {userRole === "ADMIN" && duplicateGroups !== null && hydrated && createPortal(<div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setDuplicateGroups(null); }}>
+            <section className="app-panel app-dialog-surface max-h-[85vh] w-full max-w-xl space-y-4 overflow-y-auto p-4 sm:p-5" role="dialog" aria-modal="true" aria-label="مراجعة العملاء المكررين">
             <div className="flex items-center justify-between gap-3"><h2 className="font-bold">سجلات بنفس رقم الهاتف</h2><button type="button" className="app-icon-button" aria-label="إغلاق مراجعة التكرار" onClick={() => setDuplicateGroups(null)}><span className="material-symbols-outlined" aria-hidden="true">close</span></button></div>
             {duplicateGroups.map(group => {
               const targetId = duplicateTargets[group.phone] || group.customers[0].id;
@@ -404,7 +423,7 @@ export default function CustomersPage() {
               </div>;
             })}
             </section>
-          </div>}
+          </div>, document.body)}
 
       {loadError && <p role="alert" className="app-panel rounded-xl border-red-500/30 p-4 text-sm text-red-300">تعذر تحديث العملاء. حاول تحديث الصفحة.</p>}
       <div className="app-panel overflow-hidden">
@@ -413,7 +432,10 @@ export default function CustomersPage() {
           {!loading && filteredCustomers.map(c => <article key={c.id} data-search-id={c.id} className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="truncate font-semibold" title={c.name}>{c.name}</h2><p className="app-muted mt-0.5 text-sm" dir="ltr">{c.phone}</p></div><span className="app-muted shrink-0 text-xs">{customerTypeLabels[c.customer_type] || c.customer_type}</span></div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm"><span><span className="app-muted">المدينة: </span>{c.city || "—"}</span>{userRole === "ADMIN" && <span><span className="app-muted">المشتريات: </span>{Number(c.total_purchases || 0).toFixed(2)} ج.م</span>}{(userRole === "ADMIN" || userRole === "CASHIER_ORDERS") && <span><span className="app-muted">المديونية: </span>{Number(c.balance || 0).toFixed(2)} ج.م</span>}</div>
-            <button onClick={() => openProfile(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">فتح الملف</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => openProfile(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">فتح الملف</button>
+              <button type="button" onClick={() => openEdit(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">تعديل</button>
+            </div>
           </article>)}
           {!loading && !loadError && filteredCustomers.length === 0 && <p className="app-muted p-6 text-center text-sm">{customers.length ? "لا يوجد عملاء مطابقون للفلاتر" : "لا يوجد عملاء مضافين بعد"}</p>}
         </div>
@@ -445,7 +467,10 @@ export default function CustomersPage() {
                   {userRole === "ADMIN" && <td className="px-4 py-3">{Number(c.total_purchases || 0).toFixed(2)} ج.م</td>}
                   {(userRole === "ADMIN" || userRole === "CASHIER_ORDERS") && <td className="px-4 py-3">{Number(c.balance || 0).toFixed(2)} / {Number(c.credit_limit || 0).toFixed(2)} ج.م</td>}
                   <td className="px-4 py-3">
-                    <button onClick={() => openProfile(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">فتح الملف</button>
+                    <div className="flex items-center justify-center gap-2">
+                      <button type="button" onClick={() => openProfile(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">فتح الملف</button>
+                      <button type="button" onClick={() => openEdit(c)} className="app-secondary-button !rounded-lg !px-3 !py-2">تعديل</button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -461,7 +486,7 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      {profileCustomer && <div className="fixed inset-0 z-[80] flex justify-end bg-black/70" role="dialog" aria-modal="true" aria-label={`ملف ${profileCustomer.name}`}>
+      {profileCustomer && hydrated && createPortal(<div className="fixed inset-0 z-[100] flex justify-end bg-black/80 backdrop-blur-sm" dir="rtl" role="dialog" aria-modal="true" aria-label={`ملف ${profileCustomer.name}`}>
         <section className="customer-drawer flex h-full w-full max-w-[760px] flex-col shadow-2xl">
           <header className="flex shrink-0 items-center justify-between gap-4 border-b border-current/10 px-5 py-5 sm:px-7">
             <div className="min-w-0"><h2 className="truncate text-xl font-bold">{profileCustomer.name}</h2><span className="app-muted text-sm" dir="ltr">{profileCustomer.phone}</span></div>
@@ -553,7 +578,7 @@ export default function CustomersPage() {
                       if (statement && profileCustomer) {
                         printCustomerStatement({
                           name: profileCustomer.name,
-                          phone: profileCustomer.phone,
+                          phone: profileCustomer.phone || "",
                           customer_type: customerTypeLabels[profileCustomer.customer_type] || profileCustomer.customer_type,
                           city: profileCustomer.city || undefined,
                         }, statement);
@@ -596,13 +621,13 @@ export default function CustomersPage() {
             </div>}
           </div>
         </section>
-      </div>}
+      </div>, document.body)}
 
       {selectedInvoiceId && <InvoiceDetailsDialog key={selectedInvoiceId} invoiceId={selectedInvoiceId} onClose={() => setSelectedInvoiceId(null)} />}
 
-      {isSlideoverOpen && (
-        <div className="fixed inset-0 z-[100] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="customer-form-title">
-          <div className="fixed inset-0 bg-black/65" onClick={() => setIsSlideoverOpen(false)}></div>
+      {isSlideoverOpen && hydrated && createPortal(
+        <div className="fixed inset-0 z-[110] flex justify-end" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="customer-form-title">
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setIsSlideoverOpen(false)}></div>
           <div className="customer-drawer relative flex h-full w-full max-w-xl flex-col shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-current/10 px-5 py-5 sm:px-7">
               <div>
@@ -617,7 +642,7 @@ export default function CustomersPage() {
                   <legend className="mb-4 text-sm font-bold">البيانات الأساسية</legend>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="sm:col-span-2"><label htmlFor="customer-name" className="customer-field-label">الاسم <span className="text-primary">*</span></label><input id="customer-name" {...register("name")} autoComplete="name" className="app-field" aria-invalid={!!errors.name} />{errors.name && <p role="alert" className="mt-1 text-xs text-red-400">{errors.name.message}</p>}</div>
-                    <div><label htmlFor="customer-phone" className="customer-field-label">رقم الهاتف <span className="text-primary">*</span></label><input id="customer-phone" {...register("phone")} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" className="app-field" aria-invalid={!!errors.phone} />{errors.phone && <p role="alert" className="mt-1 text-xs text-red-400">{errors.phone.message}</p>}</div>
+                    <div><label htmlFor="customer-phone" className="customer-field-label">رقم الهاتف {!editingCustomer && <span className="text-primary">*</span>}</label><input id="customer-phone" {...register("phone")} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" className="app-field" aria-invalid={!!errors.phone} />{errors.phone && <p role="alert" className="mt-1 text-xs text-red-400">{errors.phone.message}</p>}</div>
                     <div><label htmlFor="customer-whatsapp" className="customer-field-label">رقم الواتساب <span className="app-muted font-normal">اختياري</span></label><input id="customer-whatsapp" {...register("whatsapp_number")} type="tel" inputMode="tel" dir="ltr" className="app-field" /></div>
                     <div><span className="customer-field-label">نوع العميل</span><Controller control={control} name="customer_type" render={({ field }) =>
                       <ProductSelect label="نوع العميل" value={field.value || ""} onChange={value => {
@@ -628,6 +653,7 @@ export default function CustomersPage() {
                         options={[{ value: "Retail Customer", label: "عميل تجزئة" }, { value: "Student", label: "طالب" }, { value: "Teacher", label: "مدرس" }, { value: "School", label: "مدرسة" }, { value: "NURSERY", label: "حضانة" }, { value: "Speech Therapy Center", label: "مركز تخاطب" }, { value: "Wholesale Customer", label: "عميل جملة" }, { value: "Super Wholesale Customer", label: "عميل سوبر جملة" }, { value: "VIP Customer", label: "عميل VIP" }]} />
                     } />{errors.customer_type && <p role="alert" className="mt-1 text-xs text-red-400">{errors.customer_type.message}</p>}</div>
                     <div><label htmlFor="customer-city" className="customer-field-label">المدينة</label><input id="customer-city" {...register("city")} autoComplete="address-level2" className="app-field" /></div>
+                    <div className="sm:col-span-2"><label htmlFor="customer-address" className="customer-field-label">العنوان</label><input id="customer-address" {...register("address")} autoComplete="street-address" className="app-field" /></div>
                   </div>
                 </fieldset>
                 {userRole === "ADMIN" && <fieldset className="customer-form-section grid gap-4 border-t border-current/10 pt-6 sm:grid-cols-2">
@@ -636,7 +662,7 @@ export default function CustomersPage() {
                     <ProductSelect label="مستوى السعر" value={field.value || ""} onChange={field.onChange} placeholder="اختر مستوى السعر" allowClear={false} invalid={!!errors.price_level}
                       options={[{ value: "Retail", label: "مستهلك" }, { value: "Semi Wholesale", label: "نصف جملة" }, { value: "Wholesale", label: "جملة" }, { value: "Super Wholesale", label: "سوبر جملة" }, { value: "VIP", label: "كبار العملاء" }]} />
                   } />{errors.price_level && <p role="alert" className="mt-1 text-xs text-red-400">{errors.price_level.message}</p>}</div>
-                  <div><label htmlFor="customer-credit-limit" className="customer-field-label">الحد الائتماني (ج.م)</label><input id="customer-credit-limit" type="number" min="0" step="0.01" placeholder="0" {...register("credit_limit")} className="app-field" aria-invalid={!!errors.credit_limit} />{errors.credit_limit && <p role="alert" className="mt-1 text-xs text-red-400">{errors.credit_limit.message}</p>}</div>
+                  <div><label htmlFor="customer-credit-limit" className="customer-field-label">الحد الائتماني · ج.م</label><input id="customer-credit-limit" type="number" min="0" step="0.01" placeholder="0" {...register("credit_limit")} className="app-field" aria-invalid={!!errors.credit_limit} />{errors.credit_limit && <p role="alert" className="mt-1 text-xs text-red-400">{errors.credit_limit.message}</p>}</div>
                 </fieldset>}
                 <fieldset className="space-y-4 border-t border-current/10 pt-6">
                   <legend className="text-sm font-bold">تفاصيل إضافية</legend>
@@ -654,7 +680,8 @@ export default function CustomersPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
         </div>
       </main>

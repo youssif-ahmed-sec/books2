@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { useSectionSearchSelection } from "@/lib/useSectionSearchSelection";
@@ -15,6 +16,7 @@ import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot
 import { getUserRole } from "@/utils/auth";
 import { TopNavSearchPortal } from "@/lib/topNavSearchPortal";
 import { emptyBarcodeScanCapture, englishBarcodeFromScan, recordBarcodeScanKey } from "@/lib/barcodeScanner";
+import { useHydrated } from "@/lib/useHydrated";
 
 type Unit = { id: string; unit_name: string; conversion_factor: number };
 type Product = { id: string; name_ar: string; sku: string; is_active: boolean; units: Unit[] };
@@ -85,6 +87,7 @@ function buildPurchaseWhatsAppMessage(doc: Document, supplierName?: string): str
 function PurchaseEditor({ initial, suppliers, onClose, onSaved }: {
   initial: Document | null; suppliers: Supplier[]; onClose: () => void; onSaved: () => Promise<void>;
 }) {
+  const hydrated = useHydrated();
   const [supplierId, setSupplierId] = useState(initial?.supplier_id || "");
   const [note, setNote] = useState(initial?.note || "");
   const [lines, setLines] = useState<DraftLine[]>(() => initial?.lines.map(line => ({
@@ -93,8 +96,11 @@ function PurchaseEditor({ initial, suppliers, onClose, onSaved }: {
   const [known, setKnown] = useState<Record<string, Product>>({});
   const [search, setSearch] = useState("");
   const scanKeys = useRef(emptyBarcodeScanCapture());
-  const [matches, setMatches] = useState<Product[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [searchResult, setSearchResult] = useState<{ supplierId: string; query: string; products: Product[] } | null>(null);
+  const query = search.trim();
+  const currentResult = searchResult?.supplierId === supplierId && searchResult.query === query ? searchResult : null;
+  const matches = currentResult?.products ?? [];
+  const searching = !!supplierId && !currentResult;
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
 
@@ -110,16 +116,26 @@ function PurchaseEditor({ initial, suppliers, onClose, onSaved }: {
   }, [initial]);
 
   useEffect(() => {
+    if (!supplierId) return;
     let alive = true;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      setSearching(true);
-      void fetchApi(`/products?is_bundle=false&limit=20&search=${encodeURIComponent(search.trim())}`, { silentErrors: true })
-        .then((result: { data: Product[] }) => { if (alive) setMatches(result.data || []); })
-        .catch(() => { if (alive) setMatches([]); })
-        .finally(() => { if (alive) setSearching(false); });
+      const params = new URLSearchParams({
+        is_bundle: "false",
+        supplier_id: supplierId,
+        limit: "50",
+        search: query,
+      });
+      void fetchApi(`/products?${params.toString()}`, { silentErrors: true, signal: controller.signal })
+        .then((result: { data: Product[] }) => {
+          if (alive) setSearchResult({ supplierId, query, products: result.data || [] });
+        })
+        .catch(() => {
+          if (alive && !controller.signal.aborted) setSearchResult({ supplierId, query, products: [] });
+        });
     }, 180);
-    return () => { alive = false; window.clearTimeout(timer); };
-  }, [search]);
+    return () => { alive = false; controller.abort(); window.clearTimeout(timer); };
+  }, [query, supplierId]);
 
   const add = (product: Product) => {
     const unit = product.units?.find(item => Number(item.conversion_factor) === 1) || product.units?.[0];
@@ -154,21 +170,24 @@ function PurchaseEditor({ initial, suppliers, onClose, onSaved }: {
     finally { setBusy(false); }
   };
 
-  return <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-5" role="dialog" aria-modal="true" aria-label={initial ? "تعديل طلب شراء" : "طلب شراء جديد"} dir="rtl">
-    <div className="motion-dialog app-panel flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden">
-      <header className="flex items-center justify-between gap-3 border-b border-white/10 p-5"><div><h2 className="text-xl font-bold">{initial ? "تعديل الطلب" : "طلب شراء جديد"}</h2><p className="app-muted text-sm">يمكنك اختيار أي مورد معتمد للأصناف المطلوبة، وتعديل الكميات والوحدات بحرية.</p></div><button type="button" className="app-icon-button" onClick={onClose} aria-label="إغلاق"><span className="material-symbols-outlined">close</span></button></header>
+  if (!hydrated) return null;
+
+  return createPortal(<div className="motion-overlay fixed inset-0 z-[100] flex items-start sm:items-center justify-center bg-black/80 backdrop-blur-sm px-3 sm:px-5 pt-28 sm:pt-32 pb-4" role="dialog" aria-modal="true" aria-label={initial ? "تعديل طلب شراء" : "طلب شراء جديد"} dir="rtl">
+    <div className="motion-dialog app-panel app-dialog-surface flex max-h-[calc(100vh-8.5rem)] w-full max-w-4xl flex-col overflow-hidden">
+      <header className="flex items-center justify-between gap-3 border-b border-white/10 p-5"><div><h2 className="text-xl font-bold">{initial ? "تعديل الطلب" : "طلب شراء جديد"}</h2><p className="app-muted text-sm">اختر المورد لعرض الأصناف المرتبطة به وإضافتها لأمر الشراء.</p></div><button type="button" className="app-icon-button" onClick={onClose} aria-label="إغلاق"><span className="material-symbols-outlined">close</span></button></header>
       <div className="custom-scrollbar space-y-5 overflow-y-auto p-5">
-        <label className="block text-sm font-bold">المورد<ProductSelect label="المورد" value={supplierId} placeholder="اختر المورد" options={suppliers.map(item => ({ value: item.id, label: item.name }))} onChange={setSupplierId} /></label>
-        <div><p className="text-sm font-bold">أضف صنفًا بالاسم أو الباركود من البحث بالأعلى</p><TopNavSearchPortal overlay><input id="purchase-search" aria-label="بحث أصناف أمر الشراء" className="app-search app-search-focus h-10 w-full rounded-full px-4" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
+        <label className="block text-sm font-bold">المورد<ProductSelect label="المورد" value={supplierId} placeholder="اختر المورد" options={suppliers.map(item => ({ value: item.id, label: item.name }))} onChange={value => { setSupplierId(value); setSearch(""); }} /></label>
+        <div><p className="text-sm font-bold">أضف صنفًا بالاسم أو الباركود من البحث بالأعلى</p><TopNavSearchPortal overlay><input id="purchase-search" aria-label="بحث أصناف أمر الشراء" disabled={!supplierId} className="app-search app-search-focus h-10 w-full rounded-full px-4 disabled:opacity-50" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
           if (event.key !== "Enter") {
             if (!event.nativeEvent.isComposing) recordBarcodeScanKey(scanKeys.current, event);
             return;
           }
           const code = englishBarcodeFromScan(scanKeys.current, event.currentTarget.value.trim());
           if (code) { event.preventDefault(); setSearch(code); return; }
-          if (matches[0]) { event.preventDefault(); add(matches[0]); }
-        }} placeholder="ابحث أو امسح باركود صنف الشراء" /></TopNavSearchPortal>
-          <div className="custom-scrollbar mt-2 max-h-36 overflow-y-auto rounded-xl border border-white/10 p-1">{searching ? <p className="app-muted p-3 text-sm">جاري البحث...</p> : matches.length ? matches.map(product => <button type="button" key={product.id} disabled={!product.is_active} onClick={() => add(product)} className="flex w-full justify-between gap-3 rounded-lg px-3 py-2 text-right text-sm hover:bg-white/5 disabled:opacity-50"><span>{product.name_ar}</span><span className="text-primary">إضافة +</span></button>) : <p className="app-muted p-3 text-sm">لا توجد أصناف مطابقة</p>}</div>
+          const firstActiveMatch = matches.find(product => product.is_active);
+          if (firstActiveMatch) { event.preventDefault(); add(firstActiveMatch); }
+        }} placeholder={supplierId ? "ابحث أو امسح باركود صنف مرتبط بالمورد" : "اختر المورد أولًا لعرض أصنافه"} /></TopNavSearchPortal>
+          <div className="custom-scrollbar mt-2 max-h-40 overflow-y-auto rounded-xl border border-white/10 p-1">{!supplierId ? <p className="app-muted p-3 text-sm">اختر المورد أولًا لعرض الأصناف المرتبطة به</p> : searching ? <p className="app-muted p-3 text-sm">جاري البحث...</p> : matches.length ? matches.map(product => <button type="button" key={product.id} disabled={!product.is_active} onClick={() => add(product)} className="flex w-full justify-between gap-3 rounded-lg px-3 py-2 text-right text-sm hover:bg-white/5 disabled:opacity-50"><span>{product.name_ar}</span><span className="text-primary">إضافة +</span></button>) : <p className="app-muted p-3 text-sm">{search.trim() ? "لا توجد أصناف مطابقة مرتبطة بهذا المورد" : "لا توجد أصناف مرتبطة بهذا المورد"}</p>}</div>
         </div>
         <div className="space-y-3">{lines.length === 0 ? <p className="app-muted rounded-xl border border-dashed border-white/15 p-6 text-center">لم تضف أي صنف بعد</p> : lines.map(line => {
           const product = known[line.product_id];
@@ -179,18 +198,19 @@ function PurchaseEditor({ initial, suppliers, onClose, onSaved }: {
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 p-5"><p className="app-muted text-sm">الاستلام لا يغيّر الأسعار أو حساب المورد.</p><button type="button" disabled={busy || !valid} onClick={() => void save()} className="app-primary-button">{busy ? "جاري الحفظ..." : initial ? "حفظ التعديل" : "إنشاء طلب الشراء"}</button></footer>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
-function ReceiptEditor({ document, warehouses, onClose, onSaved }: { document: Document; warehouses: Warehouse[]; onClose: () => void; onSaved: () => Promise<void> }) {
+function ReceiptEditor({ document: purchaseDoc, warehouses, onClose, onSaved }: { document: Document; warehouses: Warehouse[]; onClose: () => void; onSaved: () => Promise<void> }) {
+  const hydrated = useHydrated();
   const [warehouseId, setWarehouseId] = useState(warehouses.length === 1 ? warehouses[0].id : "");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [printReceipt, setPrintReceipt] = useState(true);
   const [busy, setBusy] = useState(false);
-  const receiptLines = document.lines.filter(line => Number(amounts[line.id]) > 0).map(line => ({ line_id: line.id, base_quantity: amounts[line.id] }));
+  const receiptLines = purchaseDoc.lines.filter(line => Number(amounts[line.id]) > 0).map(line => ({ line_id: line.id, base_quantity: amounts[line.id] }));
   const validAmounts = receiptLines.length > 0 && receiptLines.every(item => {
-    const line = document.lines.find(row => row.id === item.line_id);
+    const line = purchaseDoc.lines.find(row => row.id === item.line_id);
     return line && Number(item.base_quantity) <= Number(line.base_quantity) - Number(line.received_base_quantity);
   });
 
@@ -198,7 +218,7 @@ function ReceiptEditor({ document, warehouses, onClose, onSaved }: { document: D
     if (!warehouseId || !validAmounts || busy) return;
     setBusy(true);
     try {
-      const res = (await fetchApi(`/purchase-documents/${document.id}/receipts`, {
+      const res = (await fetchApi(`/purchase-documents/${purchaseDoc.id}/receipts`, {
         method: "POST",
         body: JSON.stringify({
           request_id: requestId, warehouse_id: warehouseId, lines: receiptLines,
@@ -211,7 +231,7 @@ function ReceiptEditor({ document, warehouses, onClose, onSaved }: { document: D
         const lastReceipt = res.receipts[res.receipts.length - 1];
         if (lastReceipt) {
           try {
-            await printPurchaseReceipt(document.id, lastReceipt.id);
+            await printPurchaseReceipt(purchaseDoc.id, lastReceipt.id);
           } catch {
             notifyError("تعذر إرسال فاتورة الاستلام للطابعة");
           }
@@ -222,11 +242,13 @@ function ReceiptEditor({ document, warehouses, onClose, onSaved }: { document: D
     finally { setBusy(false); }
   };
 
-  return <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="تسجيل استلام" dir="rtl"><div className="motion-dialog app-panel custom-scrollbar max-h-[94vh] w-full max-w-2xl space-y-5 overflow-y-auto p-5 sm:p-7"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">استلام من أمر شراء</h2><button type="button" className="app-icon-button" aria-label="إغلاق" onClick={onClose}><span className="material-symbols-outlined">close</span></button></div><p className="app-muted text-sm">أدخل الكمية التي وصلت فعلًا من كل صنف. اترك غير المستلم فارغًا.</p>{warehouses.length === 1 ? <p className="text-sm">المخزن: <strong>{warehouses[0].name}</strong></p> : <ProductSelect label="المخزن المستلم" value={warehouseId} placeholder="اختر المخزن" options={warehouses.map(item => ({ value: item.id, label: item.name }))} onChange={setWarehouseId} />}
-    <div className="space-y-3">{document.lines.filter(line => Number(line.base_quantity) > Number(line.received_base_quantity)).map(line => {
+  if (!hydrated) return null;
+
+  return createPortal(<div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-label="تسجيل استلام" dir="rtl"><div className="motion-dialog app-panel app-dialog-surface custom-scrollbar max-h-[94vh] w-full max-w-2xl space-y-5 overflow-y-auto p-5 sm:p-7"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">استلام من أمر شراء</h2><button type="button" className="app-icon-button" aria-label="إغلاق" onClick={onClose}><span className="material-symbols-outlined">close</span></button></div><p className="app-muted text-sm">أدخل الكمية التي وصلت فعلًا من كل صنف. اترك غير المستلم فارغًا.</p>{warehouses.length === 1 ? <p className="text-sm">المخزن: <strong>{warehouses[0].name}</strong></p> : <ProductSelect label="المخزن المستلم" value={warehouseId} placeholder="اختر المخزن" options={warehouses.map(item => ({ value: item.id, label: item.name }))} onChange={setWarehouseId} />}
+    <div className="space-y-3">{purchaseDoc.lines.filter(line => Number(line.base_quantity) > Number(line.received_base_quantity)).map(line => {
       const remaining = Number(line.base_quantity) - Number(line.received_base_quantity);
       return <label key={line.id} className="app-panel flex flex-wrap items-center justify-between gap-3 p-4 text-sm"><span><strong className="block">{line.product_name}</strong><span className="app-muted">المطلوب {moneylessNumber(Number(line.quantity))} {line.unit_name} · المتبقي للاستلام {moneylessNumber(remaining)} {line.base_unit_name}</span></span><input className="app-field !w-36" type="number" min="0" max={remaining} step="0.01" value={amounts[line.id] || ""} onChange={event => setAmounts(previous => ({ ...previous, [line.id]: event.target.value }))} placeholder={`الكمية ${line.base_unit_name}`} /></label>;
-    })}</div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4"><label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-[#e2bfb0]"><input type="checkbox" checked={printReceipt} onChange={e => setPrintReceipt(e.target.checked)} className="h-4 w-4 rounded accent-primary cursor-pointer" /><span>طباعة فاتورة الاستلام بعد الحفظ</span></label><button type="button" className="app-primary-button" disabled={busy || !warehouseId || !validAmounts} onClick={() => void submit()}>{busy ? "جاري التسجيل..." : "تسجيل الاستلام"}</button></div></div></div>;
+    })}</div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4"><label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-[#e2bfb0]"><input type="checkbox" checked={printReceipt} onChange={e => setPrintReceipt(e.target.checked)} className="h-4 w-4 rounded accent-primary cursor-pointer" /><span>طباعة فاتورة الاستلام بعد الحفظ</span></label><button type="button" className="app-primary-button" disabled={busy || !warehouseId || !validAmounts} onClick={() => void submit()}>{busy ? "جاري التسجيل..." : "تسجيل الاستلام"}</button></div></div></div>, window.document.body);
 }
 
 const statusConfig: Record<string, { label: string; badgeClass: string }> = {
