@@ -41,13 +41,13 @@ export default function AuditPage() {
       <h1 className="text-2xl font-bold">سجل العمليات</h1>
       {message && <p role="alert">{message}</p>}
       {focusedId && <button type="button" className="app-secondary-button" onClick={() => { setLoading(true); setFocusedId(""); router.replace("/audit"); }}>العودة لكل العمليات</button>}
-      <div className="glass rounded-2xl overflow-x-auto"><table className="w-full text-sm text-right">
+      <div className="glass rounded-2xl overflow-x-auto"><table className="w-full text-sm text-center">
         <thead className="app-table-head"><tr><th className="p-4">التاريخ</th><th className="p-4">العملية</th><th className="p-4">المستخدم</th><th className="p-4">السجل</th><th className="p-4">التفاصيل</th></tr></thead>
         <tbody>{loading ? <LoadingTableRows label="جاري تحميل سجل العمليات" columns={5} /> : entries.map(entry => <tr key={entry.id} data-search-id={entry.id} className={`border-t border-white/10 ${focusedId === entry.id ? "app-search-target" : ""}`}>
           <td className="p-4">{new Date(entry.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</td>
           <td className="p-4">{entry.action}</td><td className="p-4">{entry.user_name || entry.user_id.slice(0, 8)}</td>
           <td className="p-4">{entry.entity_type} #{entry.entity_id?.slice(0, 8)}</td>
-          <td className="p-4 text-xs"><details><summary className="cursor-pointer">عرض</summary><pre className="whitespace-pre-wrap">{JSON.stringify({ before: entry.old_value, after: entry.new_value }, null, 2)}</pre></details></td>
+          <td className="p-4 text-xs"><details><summary className="cursor-pointer">عرض</summary><pre className="whitespace-pre-wrap text-left" dir="ltr">{JSON.stringify({ before: entry.old_value, after: entry.new_value }, null, 2)}</pre></details></td>
         </tr>)}</tbody>
       </table></div>
       {!focusedId && <div className="flex gap-3"><button className="app-secondary-button" disabled={loading || !offset} onClick={() => { setLoading(true); setOffset(Math.max(0, offset - 100)); }}>السابق</button><button className="app-secondary-button" disabled={loading || entries.length < 100} onClick={() => { setLoading(true); setOffset(offset + 100); }}>التالي</button></div>}

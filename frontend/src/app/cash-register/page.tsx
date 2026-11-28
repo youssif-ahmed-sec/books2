@@ -111,7 +111,7 @@ export default function CashRegisterPage() {
       {loading ? <section className="app-panel space-y-4 rounded-3xl p-5 md:p-6" role="status" aria-label="جارٍ تحميل بيانات الصندوق"><span className="sr-only">جارٍ تحميل بيانات الصندوق</span><span aria-hidden="true" className="app-skeleton h-6 w-36" /><span aria-hidden="true" className="app-skeleton h-4 w-64 max-w-full" /><span aria-hidden="true" className="app-skeleton h-12 w-48 max-w-full rounded-xl" /></section> : !current ? <section className="app-panel min-w-0 space-y-5 rounded-3xl p-5 md:p-6">
         <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><span className="material-symbols-outlined" aria-hidden="true">lock_open</span></span><h2 className="text-lg font-bold">فتح وردية</h2></div>
         <label className="block max-w-xs text-sm">رصيد البداية
-          <ZeroHintNumberInput aria-label="رصيد البداية" className="app-field mt-1" inputMode="decimal" min="0" step="0.01" value={opening} disabled={busy} onChange={event => setOpening(event.target.value)} />
+          <ZeroHintNumberInput aria-label="رصيد البداية" className="app-field mt-2" inputMode="decimal" min="0" step="0.01" value={opening} disabled={busy} onChange={event => setOpening(event.target.value)} />
         </label>
         <button type="button" disabled={busy || !validMoney(opening)} className="app-primary-button disabled:opacity-50" onClick={() => void act("open", { opening_cash: Number(opening) })}>{busy ? "جارٍ الفتح..." : "فتح وردية"}</button>
       </section> : <section className="app-panel min-w-0 space-y-6 rounded-3xl p-5 md:p-6" aria-label="الوردية الحالية">
@@ -122,8 +122,8 @@ export default function CashRegisterPage() {
         </div>}
         <div className="space-y-3"><h3 className="font-bold">سحب نقدي</h3>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]">
-            <label className="text-sm">مبلغ السحب<input aria-label="مبلغ السحب" className="app-field mt-1" type="number" inputMode="decimal" min="0.01" step="0.01" value={adjustment} disabled={busy} onChange={event => setAdjustment(event.target.value)} placeholder="0.00" /></label>
-            <label className="text-sm">السبب<input aria-label="سبب السحب" className="app-field mt-1" value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="مثلًا: مصروف توصيل" /></label>
+            <label className="text-sm">مبلغ السحب<input aria-label="مبلغ السحب" className="app-field mt-2" type="number" inputMode="decimal" min="0.01" step="0.01" value={adjustment} disabled={busy} onChange={event => setAdjustment(event.target.value)} placeholder="0.00" /></label>
+            <label className="text-sm">السبب<input aria-label="سبب السحب" className="app-field mt-2" value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="مثلًا: مصروف توصيل" /></label>
           </div>
           <button type="button" disabled={busy || !adjustmentValid} onClick={() => void act("adjustments", { amount: -Number(adjustment), reason: reason.trim() })} className="app-secondary-button">{busy ? "جارٍ التسجيل…" : "تسجيل السحب"}</button>
         </div>
@@ -192,7 +192,7 @@ export default function CashRegisterPage() {
           )}
 
           <label className="block max-w-xs text-sm">النقدية المعدودة
-            <input aria-label="النقدية المعدودة" className="app-field mt-1 font-bold text-primary" type="number" inputMode="decimal" min="0" step="0.01" value={counted} disabled={busy} onChange={event => setCounted(event.target.value)} placeholder="أدخل المبلغ بعد العدّ" />
+            <input aria-label="النقدية المعدودة" className="app-field mt-2 font-bold text-primary" type="number" inputMode="decimal" min="0" step="0.01" value={counted} disabled={busy} onChange={event => setCounted(event.target.value)} placeholder="أدخل المبلغ بعد العدّ" />
           </label>
           {difference !== null && <p className="text-sm">الفرق المتوقع عند الإغلاق: <strong className={difference === 0 ? "text-green-500" : "text-amber-500"}>{formatCurrency(difference)}</strong></p>}
           <button type="button" disabled={busy || !countedValid} onClick={closeShift} className="app-primary-button disabled:opacity-50">{busy ? "جارٍ الإغلاق..." : "مراجعة وإغلاق الوردية"}</button>

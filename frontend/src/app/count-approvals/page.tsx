@@ -128,7 +128,6 @@ export default function CountApprovalsPage() {
     <main className="app-main space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-5 border-b border-white/10 pb-7">
         <div>
-          <p className="mb-2 text-xs font-bold tracking-[0.14em] text-primary">مراجعة المخزون</p>
           <h1 className="app-heading">قرارات الجرد</h1>
         </div>
         <button type="button" className="app-secondary-button" disabled={exporting} onClick={() => void exportCsv()}>

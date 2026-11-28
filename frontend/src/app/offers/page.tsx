@@ -122,13 +122,13 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
             return <div key={line.key} className="app-panel p-4">
               <div className="mb-3 flex items-start justify-between gap-3"><strong>{product?.name_ar || "جاري تحميل الصنف..."}</strong><button type="button" onClick={() => setLines(previous => previous.filter(item => item.key !== line.key))} className="text-sm text-red-300 hover:underline">إزالة</button></div>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className="min-w-0 text-sm">الوحدة<ProductSelect label={`وحدة ${product?.name_ar || "الصنف"}`} value={line.unitId} placeholder="اختر الوحدة" options={(product?.units || []).map(item => ({ value: item.id, label: item.unit_name }))} onChange={value => {
+                <label className="min-w-0 text-sm">الوحدة<div className="mt-2"><ProductSelect label={`وحدة ${product?.name_ar || "الصنف"}`} value={line.unitId} placeholder="اختر الوحدة" options={(product?.units || []).map(item => ({ value: item.id, label: item.unit_name }))} onChange={value => {
                   const selected = product?.units.find(item => item.id === value);
                   const tier = selected?.prices.find(price => price.price_level === "Retail" && Number(price.price) > 0) || selected?.prices.find(price => Number(price.price) > 0);
                   updateLine(line.key, { unitId: value, priceLevel: tier?.price_level || "" });
-                }} compact /></label>
-                <label className="min-w-0 text-sm">التسعير<ProductSelect label={`تسعير ${product?.name_ar || "الصنف"}`} value={line.priceLevel} placeholder="اختر التسعير" options={available.map(price => ({ value: price.price_level, label: `${tierName(price.price_level)} · ${money(Number(price.price))} ج.م` }))} onChange={value => updateLine(line.key, { priceLevel: value })} compact /></label>
-                <label className="text-sm">العدد من هذه الوحدة<ZeroHintNumberInput className="app-field mt-1 h-11" min="1" step="1" value={line.quantity} placeholder="1" onChange={event => updateLine(line.key, { quantity: event.target.value })} /></label>
+                }} compact /></div></label>
+                <label className="min-w-0 text-sm">التسعير<div className="mt-2"><ProductSelect label={`تسعير ${product?.name_ar || "الصنف"}`} value={line.priceLevel} placeholder="اختر التسعير" options={available.map(price => ({ value: price.price_level, label: `${tierName(price.price_level)} · ${money(Number(price.price))} ج.م` }))} onChange={value => updateLine(line.key, { priceLevel: value })} compact /></div></label>
+                <label className="text-sm">العدد من هذه الوحدة<ZeroHintNumberInput className="app-field mt-2 h-11" min="1" step="1" value={line.quantity} placeholder="1" onChange={event => updateLine(line.key, { quantity: event.target.value })} /></label>
               </div>
               <p className="app-muted mt-3 text-sm">{money(priceFor(line))} × {line.quantity || "0"} = <strong className="text-primary" dir="ltr">{money(priceFor(line) * Number(line.quantity || 0))} ج.م</strong></p>
             </div>;
@@ -139,7 +139,6 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
           <label className="block text-sm font-bold">سعر بيع العرض<ZeroHintNumberInput className="app-field mt-2 text-xl font-bold" min="0.01" step="0.01" value={manualPrice ? priceInput : money(referenceTotal)} onChange={event => { setManualPrice(true); setPriceInput(event.target.value); }} dir="ltr" /></label>
           {manualPrice && <button type="button" onClick={() => { setManualPrice(false); setPriceInput(""); }} className="text-sm font-semibold text-primary hover:underline">استخدم المجموع المحسوب</button>}
           {referenceTotal > 0 && finalPrice > 0 && <p className="app-muted border-t border-white/10 pt-3 text-sm">{finalPrice < referenceTotal ? `توفير ${money(referenceTotal - finalPrice)} ج.م` : finalPrice > referenceTotal ? `زيادة ${money(finalPrice - referenceTotal)} ج.م عن المجموع` : "السعر يساوي مجموع المنتجات"}</p>}
-          <p className="app-muted text-xs leading-6">سعر العرض النهائي واحد لكل شرائح العملاء. المخزون يُخصم من المنتجات المكوِّنة عند البيع.</p>
           {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
           <button type="button" disabled={cannotSave} onClick={() => void save()} className="app-primary-button w-full">{busy ? "جاري الحفظ..." : offer ? "حفظ التعديلات" : "نشر العرض"}</button>
         </aside>

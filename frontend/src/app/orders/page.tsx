@@ -331,14 +331,14 @@ export default function OrdersPage() {
       {error && <div role="alert" className="rounded-xl border border-red-500/30 p-3 text-sm text-red-500">{error}</div>}
       <section className="app-panel overflow-hidden" aria-label="سجل الفواتير">
         <div className="hidden max-h-[min(65vh,760px)] overflow-auto md:block">
-          <table className="w-full text-right text-sm">
+          <table className="w-full text-center text-sm">
             <thead className="app-table-head sticky top-0 z-10"><tr>
               {["الفاتورة", "العميل", "التاريخ", "طريقة الدفع", "الإجمالي", "السداد", "الحالة", ""].map((label, index) => <th key={index} className="whitespace-nowrap px-4 py-3 font-medium">{label}</th>)}
             </tr></thead>
             <tbody>
               {invoices.map(invoice => <tr key={invoice.id} data-search-id={invoice.id} className="app-table-row">
                 <td className="whitespace-nowrap px-4 py-3 font-semibold">{invoice.public_number}</td>
-                <td className="max-w-40 truncate px-4 py-3">{invoice.customer_name}</td>
+                <td className="max-w-40 truncate px-4 py-3 text-center">{invoice.customer_name}</td>
                 <td className="whitespace-nowrap px-4 py-3 app-muted">{date(invoice.created_at)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{paymentMethodLabels[invoice.payment_method] || invoice.payment_method}</td>
                 <td className="whitespace-nowrap px-4 py-3 font-semibold">{money(invoice.total_amount)}</td>
@@ -369,13 +369,12 @@ export default function OrdersPage() {
     {editingId && <SaleCorrectionEditor key={editingId} invoiceId={editingId} onClose={() => setEditingId(null)}
       onSubmitted={() => { setShowCorrections(true); setCorrectionRevision(value => value + 1); setActiveFilters(previous => ({ ...previous })); }} />}
     {collectOpen && hydrated && createPortal(
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تحصيل أموال بالمسح">
-        <div className="app-panel app-dialog-surface w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl">
+      <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تحصيل أموال بالمسح">
+        <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">تحصيل أموال الفواتير</h2>
             <button type="button" onClick={() => setCollectOpen(false)} aria-label="إغلاق" className="app-icon-button !h-8 !w-8">✕</button>
           </div>
-          <p className="app-muted text-sm">امسح باركود الفاتورة بعد استلام المبلغ لتأكيد التحصيل.</p>
           <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void submitCollectScan(); }}>
             <input
               ref={collectInputRef}

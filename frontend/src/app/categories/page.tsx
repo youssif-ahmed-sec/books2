@@ -83,12 +83,12 @@ function CategoryModal({
         <h3 className="text-xl font-bold text-white mb-6">{mode === "add" ? "إضافة تصنيف رئيسي" : "تعديل التصنيف"}</h3>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <div>
-            <label className="text-xs text-on-surface-variant mb-1 block">الاسم العربي *</label>
+            <label className="text-xs text-on-surface-variant mb-2 block">الاسم العربي *</label>
             <input {...register("name_ar")} placeholder="اسم التصنيف بالعربية" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name_ar ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
             {errors.name_ar && <p className="text-red-400 text-xs mt-1">{errors.name_ar.message}</p>}
           </div>
           <div>
-            <label className="text-xs text-on-surface-variant mb-1 block">الاسم بالإنجليزية · اختياري</label>
+            <label className="text-xs text-on-surface-variant mb-2 block">الاسم بالإنجليزية · اختياري</label>
             <input {...register("name_en")} placeholder="اسم التصنيف بالإنجليزية" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name_en ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
             {errors.name_en && <p className="text-red-400 text-xs mt-1">{errors.name_en.message}</p>}
           </div>
@@ -149,7 +149,7 @@ function SubcategoryModal({
         <h3 className="text-xl font-bold text-white mb-6">{mode === "add" ? "إضافة تصنيف فرعي" : "تعديل التصنيف الفرعي"}</h3>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <div>
-            <label className="text-xs text-on-surface-variant mb-1 block">التصنيف الرئيسي *</label>
+            <label className="text-xs text-on-surface-variant mb-2 block">التصنيف الرئيسي *</label>
             <Controller control={control} name="category_id" render={({ field }) =>
               <ProductSelect label="التصنيف الرئيسي" value={field.value || ""} onChange={field.onChange}
                 placeholder="اختر تصنيف رئيسي" invalid={!!errors.category_id}
@@ -158,12 +158,12 @@ function SubcategoryModal({
             {errors.category_id && <p className="text-red-400 text-xs mt-1">{errors.category_id.message}</p>}
           </div>
           <div>
-            <label className="text-xs text-on-surface-variant mb-1 block">الاسم العربي *</label>
+            <label className="text-xs text-on-surface-variant mb-2 block">الاسم العربي *</label>
             <input {...register("name_ar")} placeholder="اسم التصنيف الفرعي بالعربية" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name_ar ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
             {errors.name_ar && <p className="text-red-400 text-xs mt-1">{errors.name_ar.message}</p>}
           </div>
           <div>
-            <label className="text-xs text-on-surface-variant mb-1 block">الاسم بالإنجليزية · اختياري</label>
+            <label className="text-xs text-on-surface-variant mb-2 block">الاسم بالإنجليزية · اختياري</label>
             <input {...register("name_en")} placeholder="اسم التصنيف الفرعي بالإنجليزية" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name_en ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
             {errors.name_en && <p className="text-red-400 text-xs mt-1">{errors.name_en.message}</p>}
           </div>

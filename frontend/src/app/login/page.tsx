@@ -69,7 +69,7 @@ export default function LoginPage() {
         <div className="w-full max-w-[440px] animate-fade-in">
           <div className="mb-10 flex items-center gap-4 lg:hidden"><BrandMark /><p className="text-xl font-bold">مكتبة سعود الشافعي</p></div>
           <div className="mb-9">
-            <h2 className="text-4xl font-bold tracking-tight">تسجيل الدخول</h2>
+            <h2 className="text-4xl font-bold">تسجيل الدخول</h2>
           </div>
           <form className="space-y-6" onSubmit={handleSubmit}>
             {error && (

@@ -422,7 +422,7 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
         {/* Header */}
         <header className="px-5 py-5 sm:px-8 xl:px-12 xl:py-6 flex justify-between items-center border-b border-white/10 bg-[var(--color-surface-container-lowest)] sticky top-0 z-10">
           <div>
-            <h2 className="text-2xl font-bold text-[#e5e2e1] leading-tight">إضافة منتج</h2>
+            <h2 className="text-2xl font-bold text-[#e5e2e1]">إضافة منتج</h2>
           </div>
           <button
             onClick={onClose}
@@ -435,10 +435,10 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
         {/* Scrollable Form */}
         <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 xl:px-10 space-y-9 custom-scrollbar">
           {matchedProduct && !linkProduct && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"><span>الصنف «{matchedProduct.name_ar}» مسجل بالفعل. {isAdmin ? "اربط المورد بنفس الصنف." : "اختر المورد في استلام المخزون؛ تعديل أسعار البيع يحتاج المدير."}</span><button type="button" disabled={!isAdmin} onClick={useExistingProduct} className="font-bold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-40">إضافة أسعار المورد للصنف الموجود</button></div>}
-          {linkProduct ? <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-bold">{linkProduct.name_ar} · أسعار المورد</h3><button type="button" className="text-sm text-primary hover:underline" onClick={() => { setLinkProduct(null); setUnits([{ id: "1", name: "قطعة", conversionFactor: 1, sku: "", stock: 0, isBase: true, retailPrice: "0", semiWholesalePrice: "0", wholesalePrice: "0", superWholesalePrice: "0", vipPrice: "0" }]); }}>العودة لإضافة صنف</button></div><div className="max-w-md space-y-2"><label className="text-sm font-bold">المورد</label><ProductSelect label="المورد" value={form.supplier_id} placeholder="اختر المورد" options={suppliersList.map(supplier => ({ value: supplier.id, label: supplier.name }))} onChange={value => setForm(previous => ({ ...previous, supplier_id: value }))} /></div><p className="app-muted text-sm">اكتب أسعار البيع المعروفة لهذا المورد؛ اترك غير المعروف فارغًا. يُعتمد الأعلى لكل وحدة ومستوى.</p>{units.map(unit => <div key={unit.id} className="rounded-xl border border-white/10 p-4"><h4 className="mb-3 font-bold">{unit.name}</h4><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{([
+          {linkProduct ? <section className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-bold">{linkProduct.name_ar} · أسعار المورد</h3><button type="button" className="text-sm text-primary hover:underline" onClick={() => { setLinkProduct(null); setUnits([{ id: "1", name: "قطعة", conversionFactor: 1, sku: "", stock: 0, isBase: true, retailPrice: "0", semiWholesalePrice: "0", wholesalePrice: "0", superWholesalePrice: "0", vipPrice: "0" }]); }}>العودة لإضافة صنف</button></div><div className="max-w-md space-y-2"><label className="text-sm font-bold">المورد</label><ProductSelect label="المورد" value={form.supplier_id} placeholder="اختر المورد" options={suppliersList.map(supplier => ({ value: supplier.id, label: supplier.name }))} onChange={value => setForm(previous => ({ ...previous, supplier_id: value }))} /></div>{units.map(unit => <div key={unit.id} className="rounded-xl border border-white/10 p-4"><h4 className="mb-3 font-bold">{unit.name}</h4><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{([
             ["retailPrice", "المستهلك"], ["semiWholesalePrice", "نصف الجملة"], ["wholesalePrice", "الجملة"],
             ["superWholesalePrice", "سوبر جملة"], ["vipPrice", "كبار العملاء"],
-          ] as const).map(([field, label]) => <label key={field} className="text-sm">{label}<ZeroHintNumberInput min="0" step="0.01" className="app-field mt-1 w-full" value={unit[field]} onChange={event => updateUnit(unit.id, field, event.target.value)} /></label>)}</div></div>)}</section> : <>
+          ] as const).map(([field, label]) => <label key={field} className="text-sm">{label}<ZeroHintNumberInput min="0" step="0.01" className="app-field mt-2 w-full" value={unit[field]} onChange={event => updateUnit(unit.id, field, event.target.value)} /></label>)}</div></div>)}</section> : <>
           {/* Section 1: Basic Info */}
           <section className="space-y-5">
             <div className="flex items-center gap-4">
@@ -517,7 +517,6 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
                   />
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-[#e2bfb0]/40 pointer-events-none">barcode_scanner</span>
                 </div>
-                <p className="text-[11px] text-[#e2bfb0]/70 px-2">يُستخدم للبحث والبيع بالماسح الضوئي إلى جانب الباركود الآلي للوحدات.</p>
               </div>
 
               {/* Category */}
@@ -655,7 +654,7 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
                       </div>
                       <div className="text-center">
                         <p className="text-[#e5e2e1] font-bold">اسحب الصورة هنا أو اضغط للاختيار</p>
-                        <p className="text-[#e2bfb0] text-xs mt-1">JPG، PNG، WebP (بحد أقصى 5 ميجابايت بعد الضغط)</p>
+                        <p className="text-[#e2bfb0] text-xs mt-1">JPG، PNG، WebP · بحد أقصى 5 ميجابايت</p>
                       </div>
                     </>
                   )}
@@ -821,8 +820,7 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
                   <span className="material-symbols-outlined">payments</span>
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold">هيكل التسعير (ج.م)</h3>
-                  <p className="text-xs text-[#e2bfb0]/70 mt-0.5">تسعير التجزئة والتكلفة، مع إمكانية ضبط شرائح الجملة (B2B)</p>
+                  <h3 className="text-xl font-bold">هيكل التسعير · ج.م</h3>
                 </div>
               </div>
 
@@ -835,8 +833,8 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
                   {showAdvancedPricing ? "expand_less" : "tune"}
                 </span>
                 {showAdvancedPricing
-                  ? "إخفاء خيارات الجملة وكبار العملاء (B2B)"
-                  : "تخصيص أسعار الجملة وكبار العملاء (B2B)"}
+                  ? "إخفاء خيارات الجملة وكبار العملاء"
+                  : "تخصيص أسعار الجملة وكبار العملاء"}
               </button>
             </div>
 
@@ -917,7 +915,6 @@ export function AddProductPanel({ onClose, onSaved }: AddProductPanelProps) {
                 </div>
               ))}
             </div>
-            <p className="text-xs text-[#e2bfb0]/70">تكلفة الشراء للقطعة. إذا أضفت دستة أو كرتونة بعامل تحويل، فالسعر المحسوب في قسم الوحدة هو سعر العلبة أو الكرتونة كاملة.</p>
 
             <div className="space-y-6">
               {units.map((unit, index) => (

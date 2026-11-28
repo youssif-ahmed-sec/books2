@@ -200,15 +200,13 @@ function SettingsContent() {
           </div>
 
           <section className="app-panel space-y-3 rounded-2xl p-5" aria-label="إعداد Gmail للإرسال">
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">بريد Gmail للإرسال</h2><p className="app-muted text-sm">اضبط GMAIL_ADDRESS وGMAIL_APP_PASSWORD في بيئة الخادم، ثم أعد تشغيله.</p></div><span className={`rounded-full px-3 py-1 text-xs ${gmailConfigured ? "bg-emerald-500/10 text-emerald-300" : "bg-white/10 app-muted"}`}>{gmailError ? "تعذر فحص الإعداد" : gmailConfigured === null ? "جارٍ الفحص" : gmailConfigured ? "بيانات الاتصال موجودة" : "غير مُعد"}</span></div>
-            <p className="app-muted text-xs">استخدم كلمة مرور تطبيق من Google بعد تفعيل التحقق بخطوتين. لا تضع كلمة مرور حساب Gmail المعتادة أو كلمة المرور داخل هذه الصفحة.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">بريد Gmail للإرسال</h2>{!gmailConfigured && <p className="app-muted mt-1 text-sm">اضبط GMAIL_ADDRESS وGMAIL_APP_PASSWORD في بيئة الخادم.</p>}</div><span className={`rounded-full px-3 py-1 text-xs ${gmailConfigured ? "bg-emerald-500/10 text-emerald-300" : "bg-white/10 app-muted"}`}>{gmailError ? "تعذر فحص الإعداد" : gmailConfigured === null ? "جارٍ الفحص" : gmailConfigured ? "بيانات الاتصال موجودة" : "غير مُعد"}</span></div>
             <button type="button" className="app-secondary-button disabled:opacity-40" disabled={!gmailConfigured || testingGmail} onClick={() => void testGmail()}>{testingGmail ? "جارٍ إرسال رسالة الاختبار..." : "إرسال رسالة اختبار إلى بريدي"}</button>
           </section>
 
           <section className="app-panel space-y-4 rounded-2xl p-5" aria-label="ملخص الوردية بالبريد">
-            <div><h2 className="font-bold">ملخص الوردية بالبريد</h2><p className="app-muted text-sm">يُرسل عند إغلاق كل وردية إلى البريد الذي تحدده هنا. يتضمن النقدية المتوقعة والمعدودة والفرق والمبيعات والتحصيلات والمرتجعات والحركات اليدوية للوردية.</p></div>
-            <div className="flex flex-wrap items-end gap-3"><label className="min-w-56 flex-1 text-sm">البريد المستلم<input type="email" className="app-field mt-1" dir="ltr" value={reportRecipient} onChange={event => setReportRecipient(event.target.value)} placeholder="manager@example.com" /></label><button type="button" className="app-primary-button disabled:opacity-40" disabled={recipientBusy || reportRecipient.trim() === savedRecipient} onClick={() => void saveReportRecipient()}>{recipientBusy ? "جارٍ الحفظ..." : "حفظ البريد"}</button></div>
-            <p className="app-muted text-xs">ترك الحقل فارغًا ثم الحفظ يوقف إرسال الملخصات الجديدة. تبقى تقارير الورديات السابقة محفوظة.</p>
+            <div><h2 className="font-bold">ملخص الوردية بالبريد</h2></div>
+            <div className="flex flex-wrap items-end gap-3"><label className="min-w-56 flex-1 text-sm">البريد المستلم<input type="email" className="app-field mt-2" dir="ltr" value={reportRecipient} onChange={event => setReportRecipient(event.target.value)} placeholder="manager@example.com" /></label><button type="button" className="app-primary-button disabled:opacity-40" disabled={recipientBusy || reportRecipient.trim() === savedRecipient} onClick={() => void saveReportRecipient()}>{recipientBusy ? "جارٍ الحفظ..." : "حفظ البريد"}</button></div>
             <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4"><h3 className="text-sm font-bold">حالة آخر الملخصات</h3><button type="button" className="text-sm text-primary underline" onClick={() => void refreshEmailReports()}>تحديث</button></div>
             {reportError && <p role="alert" className="text-sm text-red-300">تعذر تحميل إعداد الملخص أو حالاته. حاول تحديث الصفحة.</p>}
             {emailReports.length === 0 ? <p className="app-muted text-sm">لا توجد ملخصات مرسلة بعد.</p> : <div className="max-h-64 space-y-2 overflow-y-auto">{emailReports.map(report => <div key={report.shift_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3 text-sm"><div><strong>{new Date(report.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</strong><p className="app-muted text-xs" dir="ltr">{report.recipient_email}</p></div><div className="flex items-center gap-2"><span className={report.status === "SENT" ? "text-emerald-300" : report.status === "FAILED" ? "text-red-300" : "app-muted"}>{report.status === "SENT" ? "قبله Gmail" : report.status === "FAILED" ? "فشل الإرسال" : "بانتظار الإرسال"}</span>{report.status !== "SENT" && <button type="button" className="text-primary underline" onClick={() => void retryEmailReport(report.shift_id)}>إعادة الإرسال</button>}</div></div>)}</div>}
@@ -238,12 +236,11 @@ function SettingsContent() {
                       />
                     </div>
                     <div>
-                      <label htmlFor="staff-email" className="block text-sm font-semibold mb-2">البريد الإلكتروني <span className="app-muted font-normal">(اختياري)</span></label>
+                      <label htmlFor="staff-email" className="block text-sm font-semibold mb-2">البريد الإلكتروني <span className="app-muted font-normal">· اختياري</span></label>
                       <input id="staff-email" type="email" value={email} onChange={e => setEmail(e.target.value)} className="app-field text-left" dir="ltr" />
-                      <p className="app-muted mt-1.5 text-xs">يمكن تسجيل الدخول بالبريد الإلكتروني أو اسم المستخدم.</p>
                     </div>
                     <div>
-                      <label htmlFor="staff-password" className="block text-sm font-semibold mb-2">كلمة المرور {editing && <span className="app-muted font-normal">(اتركها فارغة للاحتفاظ بها)</span>}</label>
+                      <label htmlFor="staff-password" className="block text-sm font-semibold mb-2">كلمة المرور {editing && <span className="app-muted font-normal">· اتركها فارغة للاحتفاظ بها</span>}</label>
                       <input
                         id="staff-password"
                         type="password"
@@ -254,7 +251,7 @@ function SettingsContent() {
                         className="app-field"
                         dir="ltr"
                       />
-                      <p className="app-muted mt-1 text-xs">12 حرفًا على الأقل، وبحد أقصى 72 بايت.</p>
+                      <p className="app-muted mt-1.5 text-xs">12 حرفًا على الأقل</p>
                     </div>
                     <div>
                       <span className="block text-sm font-semibold mb-2">الصلاحية</span>
@@ -277,7 +274,7 @@ function SettingsContent() {
                   ) : users.length === 0 ? (
                     <p className="app-muted p-8 text-center">لا يوجد مستخدمون بعد.</p>
                   ) : (
-                    <><div className="hidden overflow-x-auto custom-scrollbar 2xl:block"><table className="w-full min-w-[760px] text-sm text-right text-[#e5e2e1]">
+                    <><div className="hidden overflow-x-auto custom-scrollbar 2xl:block"><table className="w-full min-w-[760px] text-sm text-center text-[#e5e2e1]">
                       <thead className="app-table-head text-sm">
                         <tr>
                           <th className="px-5 py-4 font-semibold">المستخدم</th>
@@ -298,9 +295,9 @@ function SettingsContent() {
                                 {roleLabel(u.role)}
                               </span>
                             </td>
-                            <td className="px-6 py-4"><StatusToggle user={u} disabled={busy || u.id === currentUserId || (!u.is_active && (!u.full_name || !roles.some(option => option.value === u.role)))} onToggle={() => void toggleStatus(u)} /></td>
+                            <td className="px-6 py-4"><div className="flex justify-center"><StatusToggle user={u} disabled={busy || u.id === currentUserId || (!u.is_active && (!u.full_name || !roles.some(option => option.value === u.role)))} onToggle={() => void toggleStatus(u)} /></div></td>
                             <td className="px-6 py-4">{new Date(u.created_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo" })}</td>
-                            <td className="px-5 py-4"><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => startEdit(u)} className="app-secondary-button px-3 py-2 text-xs">تعديل</button><button type="button" disabled={busy || u.id === currentUserId} title={u.id === currentUserId ? "لا يمكنك حذف حسابك الحالي" : undefined} onClick={() => void deleteUser(u)} className="rounded-xl border border-red-500/20 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">حذف</button></div>{u.id === currentUserId && <p className="app-muted mt-2 text-xs">لا يمكن إلغاء تفعيل حسابك الحالي أو حذفه.</p>}</td>
+                            <td className="px-5 py-4"><div className="flex flex-wrap justify-center gap-2"><button type="button" disabled={busy} onClick={() => startEdit(u)} className="app-secondary-button px-3 py-2 text-xs">تعديل</button><button type="button" disabled={busy || u.id === currentUserId} title={u.id === currentUserId ? "لا يمكنك حذف حسابك الحالي" : undefined} onClick={() => void deleteUser(u)} className="rounded-xl border border-red-500/20 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40">حذف</button></div>{u.id === currentUserId && <p className="app-muted mt-2 text-xs">لا يمكن إلغاء تفعيل حسابك الحالي أو حذفه.</p>}</td>
                           </tr>
                         ))}
                       </tbody>

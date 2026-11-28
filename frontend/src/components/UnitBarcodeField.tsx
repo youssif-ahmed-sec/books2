@@ -52,7 +52,6 @@ export default function UnitBarcodeField({ unitName, value, onChange, readOnly =
           }}
           className="w-full rounded-xl border border-white/10 bg-surface-container px-3 py-2 text-sm" />
       )}
-      <p className="text-[10px] text-[#e2bfb0]/70">{boxMode === "scan" ? "باركود العلبة الأصلي" : "باركود الوحدة المحفوظ"}</p>
     </div>;
   }
 

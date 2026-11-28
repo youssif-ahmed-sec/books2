@@ -471,7 +471,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
         <header className="px-5 py-4 sm:px-8 flex justify-between items-center gap-4 border-b border-current/10 bg-[var(--color-surface-container-lowest)] sticky top-0 z-10 shrink-0">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl sm:text-2xl font-bold leading-tight">تعديل منتج</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">تعديل منتج</h2>
               {!isLoading && (
                 <button
                   type="button"
@@ -541,7 +541,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2">
-                      <label htmlFor="edit-product-name-ar" className="block text-sm font-semibold mb-1.5">
+                      <label htmlFor="edit-product-name-ar" className="block text-sm font-semibold mb-2">
                         اسم المنتج بالعربية <span className="text-primary">*</span>
                       </label>
                       <input
@@ -558,7 +558,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <label htmlFor="edit-product-name-en" className="block text-sm font-semibold mb-1.5">
+                      <label htmlFor="edit-product-name-en" className="block text-sm font-semibold mb-2">
                         الاسم بالإنجليزية · اختياري
                       </label>
                       <input
@@ -576,7 +576,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <label htmlFor="edit-product-location" className="block text-sm font-semibold mb-1.5">
+                      <label htmlFor="edit-product-location" className="block text-sm font-semibold mb-2">
                         مكان الصنف بالمخزن · اختياري
                       </label>
                       <input
@@ -590,7 +590,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <span className="block text-sm font-semibold mb-1.5">التصنيف <span className="text-primary">*</span></span>
+                      <span className="block text-sm font-semibold mb-2">التصنيف <span className="text-primary">*</span></span>
                       <ProductSelect
                         label="التصنيف"
                         value={form.category_id}
@@ -606,7 +606,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <span className="block text-sm font-semibold mb-1.5">الفئة الفرعية <span className="text-primary">*</span></span>
+                      <span className="block text-sm font-semibold mb-2">الفئة الفرعية <span className="text-primary">*</span></span>
                       <ProductSelect
                         label="الفئة الفرعية"
                         value={form.subCategory_id}
@@ -622,7 +622,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <span className="block text-sm font-semibold mb-1.5">العلامة التجارية / دار النشر <span className="text-primary">*</span></span>
+                      <span className="block text-sm font-semibold mb-2">العلامة التجارية / دار النشر <span className="text-primary">*</span></span>
                       <ProductSelect
                         label="العلامة التجارية"
                         value={form.brand_id}
@@ -638,7 +638,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div>
-                      <span className="block text-sm font-semibold mb-1.5">المورد الأساسي <span className="text-primary">*</span></span>
+                      <span className="block text-sm font-semibold mb-2">المورد الأساسي <span className="text-primary">*</span></span>
                       <ProductSelect
                         label="المورد الأساسي"
                         value={form.supplier_id}
@@ -654,7 +654,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label htmlFor="edit-product-description" className="block text-sm font-semibold mb-1.5">
+                      <label htmlFor="edit-product-description" className="block text-sm font-semibold mb-2">
                         وصف تفصيلي · اختياري
                       </label>
                       <textarea
@@ -745,7 +745,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                 {/* Stock Limits */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-current/10 bg-[var(--color-surface-container)] p-4">
                   <div>
-                    <label htmlFor="edit-min-stock" className="block text-sm font-semibold mb-1.5">
+                    <label htmlFor="edit-min-stock" className="block text-sm font-semibold mb-2">
                       الحد الأدنى للكمية · {baseUnitName}
                     </label>
                     <ZeroHintNumberInput
@@ -756,7 +756,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     />
                   </div>
                   <div>
-                    <label htmlFor="edit-max-stock" className="block text-sm font-semibold mb-1.5">
+                    <label htmlFor="edit-max-stock" className="block text-sm font-semibold mb-2">
                       الحد الأقصى للكمية · {baseUnitName}
                     </label>
                     <ZeroHintNumberInput
@@ -874,7 +874,6 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     </div>
                     <div>
                       <h3 className="text-lg font-bold">التكلفة والتسعير · ج.م</h3>
-                      <p className="app-muted text-xs">ضبط تكلفة الشراء والضريبة وهوامش الربح لجميع الشرائح</p>
                     </div>
                   </div>
                 </div>
@@ -882,7 +881,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                 {/* Cost, VAT & Margin Calculators */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 rounded-xl border border-current/10 bg-[var(--color-surface-container)] p-4">
                   <div>
-                    <label htmlFor="edit-cost-price" className="block text-xs font-semibold mb-1.5">
+                    <label htmlFor="edit-cost-price" className="block text-xs font-semibold mb-2">
                       تكلفة شراء {baseUnitName} · ج.م
                     </label>
                     <ZeroHintNumberInput
@@ -899,7 +898,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                   </div>
 
                   <div>
-                    <label htmlFor="edit-vat-rate" className="block text-xs font-semibold mb-1.5">
+                    <label htmlFor="edit-vat-rate" className="block text-xs font-semibold mb-2">
                       ضريبة القيمة المضافة · %
                     </label>
                     <ZeroHintNumberInput
@@ -916,7 +915,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                   </div>
 
                   <div>
-                    <label htmlFor="edit-margin-retail" className="block text-xs font-semibold mb-1.5">
+                    <label htmlFor="edit-margin-retail" className="block text-xs font-semibold mb-2">
                       هامش المستهلك · %
                     </label>
                     <ZeroHintNumberInput
@@ -938,7 +937,7 @@ export function EditProductPanel({ productId, onClose, onSuccess, onDelete, appr
                     { key: "vipMargin", tier: "vipPrice", label: "هامش كبار العملاء · %" },
                   ] as const).map(({ key, tier, label }) => (
                     <div key={key}>
-                      <label htmlFor={`edit-${key}`} className="block text-xs font-semibold mb-1.5">{label}</label>
+                      <label htmlFor={`edit-${key}`} className="block text-xs font-semibold mb-2">{label}</label>
                       <ZeroHintNumberInput
                         id={`edit-${key}`}
                         step="0.01"

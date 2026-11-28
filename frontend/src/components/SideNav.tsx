@@ -234,8 +234,7 @@ export default function SideNav() {
                 <BrandMark />
               </div>
               <div className="app-side-brand-text">
-                <h1 className="text-2xl font-bold text-primary tracking-tight">مكتبة سعود الشافعي</h1>
-                <p className="app-muted text-sm">{warehouseOnlyMode ? "إدارة المخازن" : "إدارة المكتبة والمبيعات"}</p>
+                <h1 className="text-2xl font-bold text-primary">مكتبة سعود الشافعي</h1>
               </div>
             </div>
 

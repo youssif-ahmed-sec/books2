@@ -67,7 +67,7 @@ export default function SaleCorrectionRequests({ admin, revision, onOpenInvoice,
     finally { setBusy(null); }
   }
 
-  return <section className="app-panel space-y-3 p-5" aria-label="طلبات تعديل الفواتير"><h2 className="text-lg font-bold">طلبات تعديل الفواتير</h2><p className="app-muted text-sm">يعتمد المدير الطلب، ثم يؤكد صاحبه تسوية فرق الدفع لإتمام التعديل.</p>
+  return <section className="app-panel space-y-3 p-5" aria-label="طلبات تعديل الفواتير"><h2 className="text-lg font-bold">طلبات تعديل الفواتير</h2>
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}{!error && !rows.length && <p className="app-muted text-sm">لا توجد طلبات تعديل.</p>}
     <div className="max-h-96 space-y-2 overflow-y-auto overscroll-contain">{rows.map(row => <article key={row.id} className="rounded-xl border border-current/10 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong>فاتورة {row.public_number} · {row.requester_name}</strong><span>{row.status === "PENDING" ? "بانتظار المدير" : row.status === "AWAITING_SETTLEMENT" ? "بانتظار التسوية" : row.status === "APPLIED" ? "تم التعديل" : row.status === "WITHDRAWN" ? "تم سحب الطلب" : "مرفوض"}</span></div>
@@ -81,7 +81,7 @@ export default function SaleCorrectionRequests({ admin, revision, onOpenInvoice,
         {admin && row.status === "AWAITING_SETTLEMENT" && row.rereview_requested && <button type="button" disabled={busy === row.id} className="app-secondary-button" onClick={() => void act(row, "approve")}>مراجعة بعد تغير حالة الفاتورة</button>}
         {row.is_owner && row.status === "AWAITING_SETTLEMENT" && <button type="button" disabled={busy === row.id} className="app-primary-button" onClick={() => void settle(row)}>مراجعة الفروق وإتمام التعديل</button>}
         {row.is_owner && (row.status === "PENDING" || row.status === "AWAITING_SETTLEMENT") && <button type="button" disabled={busy === row.id} className="app-secondary-button" onClick={() => void act(row, "withdraw")}>سحب الطلب</button>}</div>
-      {rejectId === row.id && <div className="mt-3 space-y-2"><label className="block">سبب الرفض<textarea className="app-field mt-1 w-full" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="app-primary-button" disabled={busy === row.id || reason.trim().length < 3} onClick={() => void act(row, "reject")}>تأكيد الرفض</button><button type="button" className="app-secondary-button" onClick={() => setRejectId(null)}>تراجع</button></div>}
+      {rejectId === row.id && <div className="mt-3 space-y-2"><label className="block">سبب الرفض<textarea className="app-field mt-2 w-full" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="app-primary-button" disabled={busy === row.id || reason.trim().length < 3} onClick={() => void act(row, "reject")}>تأكيد الرفض</button><button type="button" className="app-secondary-button" onClick={() => setRejectId(null)}>تراجع</button></div>}
     </article>)}</div>
     {hasMore && <button type="button" className="app-secondary-button" onClick={() => void (async () => { try { const page = await fetchApi(`/sale-corrections?limit=50&offset=${rows.length}`, { silentErrors: true }) as Correction[]; setRows(previous => [...previous, ...page]); setHasMore(page.length === 50); } catch (cause) { notifyError(errorMessage(cause, "تعذر تحميل المزيد")); } })()}>عرض المزيد</button>}
   </section>;

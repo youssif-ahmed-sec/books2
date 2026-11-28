@@ -182,7 +182,6 @@ function ProductDetails() {
         </section>
         <section className="app-panel p-6 space-y-4">
           <h2 className="text-xl font-bold">سجل المنتج والحركات</h2>
-          <p className="app-muted text-sm">آخر ٩٠ يوم · أحدث ١٠٠ حركة مخزون و١٠٠ تعديل للمنتج بحد أقصى</p>
           {timeline.length ? <ol className="max-h-[32rem] space-y-3 overflow-y-auto overscroll-contain pe-2 custom-scrollbar" aria-label="حركات المنتج خلال آخر ٩٠ يوم">{timeline.map(event => <li key={event.id} className="rounded-2xl border border-white/10 p-4 flex flex-wrap justify-between gap-3">
             <div><strong>{event.title}</strong>{event.detail && <p className="app-muted text-sm mt-1">{event.detail}</p>}</div>
             <time className="app-muted text-sm" dateTime={event.date}>{new Date(event.date).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</time>

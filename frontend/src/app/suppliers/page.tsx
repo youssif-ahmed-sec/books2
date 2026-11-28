@@ -171,23 +171,23 @@ function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void
             <p className="text-sm font-bold text-primary mb-4 text-right">البيانات الأساسية</p>
             <div className="flex flex-col gap-4">
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">اسم المورد *</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">اسم المورد *</label>
                 <input {...register("name")} placeholder="اسم الشركة أو المورد" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                 {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">رقم الهاتف</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">رقم الهاتف</label>
                   <input {...register("phone")} placeholder="01xxxxxxxxx" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">البريد الإلكتروني</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">البريد الإلكتروني</label>
                   <input {...register("email")} type="email" placeholder="info@supplier.com" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.email ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                   {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
                 </div>
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">العنوان</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">العنوان</label>
                 <input {...register("address")} placeholder="عنوان المورد" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
               </div>
             </div>
@@ -199,11 +199,11 @@ function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void
             <div className="flex flex-col gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">الرقم الضريبي</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">الرقم الضريبي</label>
                   <input {...register("tax_number")} placeholder="الرقم الضريبي" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">شروط الدفع</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">شروط الدفع</label>
                   <Controller control={control} name="payment_terms_days" render={({ field }) =>
                     <ProductSelect label="شروط الدفع" value={field.value || "COD"} onChange={field.onChange}
                       placeholder="اختر شروط الدفع" options={[{ value: "COD", label: "نقداً عند الاستلام" }, ...[7, 15, 30, 60, 90].map(days => ({ value: String(days), label: `${days} يوم` }))]} />
@@ -212,11 +212,11 @@ function AddSupplierPanel({ onClose, onSuccess, isAdmin }: { onClose: () => void
               </div>
               {isAdmin && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">المديونية السابقة عند إضافة المورد (ج.م)</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">المديونية السابقة عند إضافة المورد · ج.م</label>
                   <input {...register("opening_balance")} type="number" step="0.01" placeholder="0" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.opening_balance ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">حد الائتمان (ج.م)</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">حد الائتمان · ج.م</label>
                   <input {...register("credit_limit")} type="number" step="0.01" placeholder="بدون حد" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
               </div>}
@@ -494,31 +494,31 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
           {activeTab === "info" && (
             <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">اسم المورد *</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">اسم المورد *</label>
                 <input {...register("name")} className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.name ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                 {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">الهاتف</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">الهاتف</label>
                   <input {...register("phone")} className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">البريد الإلكتروني</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">البريد الإلكتروني</label>
                   <input {...register("email")} type="email" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${errors.email ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                 </div>
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">العنوان</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">العنوان</label>
                 <input {...register("address")} className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">الرقم الضريبي</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">الرقم الضريبي</label>
                   <input {...register("tax_number")} className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">شروط الدفع</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">شروط الدفع</label>
                   <Controller control={control} name="payment_terms_days" render={({ field }) =>
                     <ProductSelect label="شروط الدفع" value={field.value || "COD"} onChange={field.onChange}
                       placeholder="اختر شروط الدفع" options={[{ value: "COD", label: "نقداً عند الاستلام" }, ...[7, 15, 30, 60, 90].map(days => ({ value: String(days), label: `${days} يوم` }))]} />
@@ -527,16 +527,16 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
               </div>
               {isAdmin && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">المديونية السابقة عند الإضافة (ثابتة)</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">المديونية السابقة عند الإضافة · ثابتة</label>
                   <p className="glass rounded-xl px-4 py-3 text-sm text-white border border-white/10">{Number(detail?.opening_balance || 0).toLocaleString()} ج.م</p>
                 </div>
                 <div>
-                  <label className="text-xs text-on-surface-variant mb-1 block">حد الائتمان (ج.م)</label>
+                  <label className="text-xs text-on-surface-variant mb-2 block">حد الائتمان · ج.م</label>
                   <input {...register("credit_limit")} type="number" step="0.01" placeholder="بدون حد" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
                 </div>
               </div>}
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">ملاحظات</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">ملاحظات</label>
                 <textarea {...register("notes")} rows={3} className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50 resize-none" />
               </div>
               <button type="submit" disabled={isSubmitting} className="w-full bg-primary text-white font-bold py-4 rounded-xl hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50">
@@ -653,8 +653,7 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
 
           {activeTab === "debt" && (
             <form onSubmit={onDebtSubmit} className="flex flex-col gap-4">
-              <p className="text-sm text-[#e2bfb0]/70">سجّل مبلغ الفاتورة أو المديونية الجديدة هنا. هذه الحركة مالية فقط ولا تغيّر كمية المخزون.</p>
-              <label className="text-sm text-[#e2bfb0]/80">قيمة المديونية (ج.م)
+              <label className="text-sm text-[#e2bfb0]/80">قيمة المديونية · ج.م
                 <input type="number" min="0.01" step="0.01" required value={debtDraft.amount}
                   onChange={event => setDebtDraft(previous => ({ ...previous, amount: event.target.value }))}
                   className="app-field mt-2 w-full" />
@@ -682,13 +681,12 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
           {activeTab === "payment" && (
             <form onSubmit={event => { void handlePaySubmit(onPaySubmit)(event); }} className="flex flex-col gap-4">
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">المبلغ (ج.م) *</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">المبلغ · ج.م *</label>
                 <input {...regPay("amount")} type="number" step="0.01" placeholder="0.00" className={`w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border ${payErrors.amount ? "border-red-500/50" : "border-white/10"} focus:outline-none focus:border-primary/50`} />
                 {payErrors.amount && <p className="text-red-400 text-xs mt-1">{payErrors.amount.message}</p>}
               </div>
               <section className="border-y border-white/10 py-3" aria-live="polite">
                 <h3 className="text-sm font-bold text-white">توزيع تلقائي</h3>
-                <p className="text-xs text-[#e2bfb0]/75">تُسدّد المديونيات الأقدم استحقاقًا أولًا.</p>
                 {Number(paymentAmount) > 0 && <div className="mt-2 divide-y divide-white/10 text-xs">
                   {paymentPreview.allocations.map(allocation => {
                     const debt = openDebts.find(entry => entry.id === allocation.debt_entry_id);
@@ -703,7 +701,7 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
                 </div>}
               </section>
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">طريقة الدفع</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">طريقة الدفع</label>
                 <Controller control={payControl} name="payment_method" render={({ field }) =>
                   <ProductSelect label="طريقة الدفع" value={field.value} onChange={field.onChange} placeholder="اختر طريقة الدفع"
                     options={[{ value: "Cash", label: "نقداً" }, { value: "Instapay", label: "إنستا باي" }, { value: "Wallet", label: "محفظة" }]} allowClear={false} />
@@ -711,15 +709,14 @@ function EditSupplierPanel({ supplierId, onClose, onSuccess, isAdmin, initialTab
                 {paymentMethod === "Cash" && <div className="mt-3">
                   <ProductSelect label="مصدر المبلغ النقدي" value={cashSource} onChange={value => setCashSource(value as "" | "SHIFT" | "OUTSIDE_SHIFT")}
                     placeholder="حدد مصدر الدفعة" options={[{ value: "OUTSIDE_SHIFT", label: "خارج الوردية" }, { value: "SHIFT", label: "من درج الوردية" }]} />
-                  <p className="mt-2 text-xs text-on-surface-variant">الدفعة من درج الوردية تتطلب وردية مفتوحة ورصيدًا كافيًا. الدفعة خارج الوردية تُسجل في كشف المورد فقط.</p>
                 </div>}
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">رقم المرجع</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">رقم المرجع</label>
                 <input {...regPay("reference_number")} placeholder="اختياري" className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50" />
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant mb-1 block">ملاحظات</label>
+                <label className="text-xs text-on-surface-variant mb-2 block">ملاحظات</label>
                 <textarea {...regPay("notes")} rows={3} className="w-full glass rounded-xl px-4 py-3 text-sm text-white bg-transparent border border-white/10 focus:outline-none focus:border-primary/50 resize-none" />
               </div>
               <button type="submit" disabled={paySubmitting} className="w-full bg-green-600 text-white font-bold py-4 rounded-xl hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50">
@@ -798,18 +795,18 @@ export default function SuppliersPage() {
         {/* Table */}
         <div className="glass rounded-2xl overflow-hidden hi-fi-shadow">
           <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
+            <table className="w-full text-center border-collapse">
               <thead className="app-table-head">
                 <tr>
-                   <th className="px-4 py-3 text-sm font-bold text-right">المورد</th>
-                   <th className="px-4 py-3 text-sm font-bold text-right">التواصل</th>
-                   <th className="px-4 py-3 text-sm font-bold text-right">شروط الدفع</th>
+                   <th className="px-4 py-3 text-sm font-bold text-center">المورد</th>
+                   <th className="px-4 py-3 text-sm font-bold text-center">التواصل</th>
+                   <th className="px-4 py-3 text-sm font-bold text-center">شروط الدفع</th>
                    <th className="px-4 py-3 text-sm font-bold text-center">العمليات</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  [0, 1, 2, 3].map(index => <tr key={index} aria-hidden={index !== 0} className="border-b border-white/5"><td className="px-8 py-5"><span className="app-skeleton h-5 w-36" />{index === 0 && <span className="sr-only">جاري تحميل الموردين</span>}</td><td className="px-8 py-5"><span className="app-skeleton h-4 w-28" /></td><td className="px-8 py-5"><span className="app-skeleton h-5 w-20" /></td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-8 w-20" /></td></tr>)
+                  [0, 1, 2, 3].map(index => <tr key={index} aria-hidden={index !== 0} className="border-b border-white/5"><td className="px-8 py-5"><span className="app-skeleton mx-auto h-5 w-36" />{index === 0 && <span className="sr-only">جاري تحميل الموردين</span>}</td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-4 w-28" /></td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-5 w-20" /></td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-8 w-20" /></td></tr>)
                 ) : suppliers.length === 0 ? (
                   <tr><td colSpan={4} className="px-8 py-16 text-center text-on-surface-variant">
                     <span className="material-symbols-outlined text-5xl block mb-3">local_shipping</span>
@@ -817,16 +814,16 @@ export default function SuppliersPage() {
                   </td></tr>
                 ) : suppliers.map(s => (
                   <tr key={s.id} data-search-id={s.id} className="hover:bg-white/5 transition-all border-b border-white/5 last:border-0">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
+                    <td className="px-4 py-3 text-center">
+                      <div className="flex items-center justify-center gap-2">
                         <div>
                            <strong className="text-sm text-white">{s.name}</strong>
                           {s.tax_number && <p className="text-xs text-[#e2bfb0]/70">رقم ضريبي: {s.tax_number}</p>}
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="text-sm">
+                    <td className="px-4 py-3 text-center">
+                      <div className="text-sm text-center">
                         {s.phone && <p className="text-[#e2bfb0]/80 text-xs">{s.phone}</p>}
                          {s.email && <p className="text-[#e2bfb0]/75 text-xs">{s.email}</p>}
                         {!s.phone && !s.email && <p className="text-on-surface-variant text-xs">-</p>}

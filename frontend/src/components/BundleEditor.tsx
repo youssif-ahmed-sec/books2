@@ -34,7 +34,7 @@ export default function BundleEditor({ enabled, onEnabledChange, components, onC
 
   return <section className="space-y-4 border-t border-white/10 pt-6" aria-label="قسم العروض">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="text-xl font-bold">العروض</h3><p className="mt-1 text-xs text-[#e2bfb0]/75">الدستة تُضاف كوحدة للمنتج، والعرض يجمع منتجات مختلفة.</p></div>
+      <div><h3 className="text-xl font-bold">العروض</h3></div>
       {!locked && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={enabled} onChange={event => onEnabledChange(event.target.checked)} />إنشاء عرض من أصناف</label>}
     </div>
     {enabled && <>

@@ -147,10 +147,10 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
         <div className="flex-1 overflow-y-auto p-6 sm:p-8 custom-scrollbar">
           <div className="bg-[var(--color-surface-container)] rounded-2xl hi-fi-shadow border border-white/5 overflow-hidden">
             <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-              <table className="w-full text-right border-collapse min-w-[700px]">
+              <table className="w-full text-center border-collapse min-w-[700px]">
                 <thead className="app-table-head border-b border-white/5">
                   <tr>
-                    <th className="px-8 py-5 text-sm font-bold text-right">
+                    <th className="px-8 py-5 text-sm font-bold text-center">
                       المنتج
                     </th>
                     <th className="px-8 py-5 text-sm font-bold text-center">
@@ -159,14 +159,14 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
                     <th className="px-8 py-5 text-sm font-bold text-center">
                       الكمية
                     </th>
-                    <th className="px-8 py-5 text-sm font-bold text-right">
+                    <th className="px-8 py-5 text-sm font-bold text-center">
                       التاريخ والوقت
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {loading ? (
-                    [0, 1, 2].map(index => <tr key={index} aria-hidden={index !== 0}><td className="px-8 py-4"><span className="app-skeleton h-4 w-32" />{index === 0 && <span className="sr-only">جاري تحميل سجل الحركات</span>}</td><td className="px-8 py-4"><span className="app-skeleton h-4 w-24" /></td><td className="px-8 py-4"><span className="app-skeleton h-4 w-16" /></td><td className="px-8 py-4"><span className="app-skeleton h-4 w-28" /></td></tr>)
+                    [0, 1, 2].map(index => <tr key={index} aria-hidden={index !== 0}><td className="px-8 py-4"><span className="app-skeleton mx-auto h-4 w-32" />{index === 0 && <span className="sr-only">جاري تحميل سجل الحركات</span>}</td><td className="px-8 py-4"><span className="app-skeleton mx-auto h-4 w-24" /></td><td className="px-8 py-4"><span className="app-skeleton mx-auto h-4 w-16" /></td><td className="px-8 py-4"><span className="app-skeleton mx-auto h-4 w-28" /></td></tr>)
                   ) : movements.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="text-center py-10 text-on-surface-variant text-sm">
@@ -176,7 +176,7 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
                   ) : (
                     movements.map((move) => (
                       <tr key={move.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-8 py-4">
+                        <td className="px-8 py-4 text-center">
                           <p className="font-bold text-white text-sm">{move.product}</p>
                           {move.receiptId && <button type="button" onClick={() => openReceipt(move.receiptId!)} className="mt-1 text-xs text-primary hover:underline">فاتورة الاستلام</button>}
                         </td>
@@ -190,7 +190,7 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
                             {move.qty}
                           </span>
                         </td>
-                        <td className="px-8 py-4 text-right">
+                        <td className="px-8 py-4 text-center">
                           <p className="text-sm text-[#e2bfb0]/80 whitespace-nowrap">{move.date}</p>
                         </td>
                       </tr>
@@ -258,7 +258,7 @@ export default function InventoryMovementsModal({ onClose }: InventoryMovementsM
           <div className="grid gap-2 sm:grid-cols-2 text-sm"><p>المورد: {receipt.supplier_name}</p><p>المخزن: {receipt.warehouse_name}</p>
             <p>التاريخ: {new Date(receipt.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })}</p>
             {receipt.supplier_document && <p>مستند المورد: {receipt.supplier_document}</p>}</div>
-          <div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead className="app-table-head"><tr><th className="p-2">الصنف</th><th className="p-2">الوحدة</th><th className="p-2">الكمية</th><th className="p-2">سعر شراء القطعة</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full text-sm text-center"><thead className="app-table-head"><tr><th className="p-2">الصنف</th><th className="p-2">الوحدة</th><th className="p-2">الكمية</th><th className="p-2">سعر شراء القطعة</th></tr></thead>
             <tbody>{receipt.lines.map(line => <tr key={line.product_id} className="border-t border-white/10"><td className="p-2">{line.product_name}</td><td className="p-2">{line.unit_name}</td><td className="p-2">{line.quantity}</td><td className="p-2 whitespace-nowrap">{line.unit_cost == null ? "—" : `${Number(line.unit_cost).toFixed(2)} ج.م`}</td></tr>)}</tbody></table></div>
           <button type="button" disabled={printing} onClick={printReceipt} className="app-primary-button w-full">{printing ? "جارٍ الإرسال..." : "طباعة عبر التطبيق المحلي"}</button>
         </div>

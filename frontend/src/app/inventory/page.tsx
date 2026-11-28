@@ -477,7 +477,7 @@ export default function InventoryPage() {
             {/* Table */}
             <div className="glass rounded-2xl overflow-hidden hi-fi-shadow">
               <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-                <table className="inventory-products-table w-full text-right border-collapse min-w-[1100px]">
+                <table className="inventory-products-table w-full text-center border-collapse min-w-[1100px]">
                   <thead className="app-table-head">
                     <tr>
                       {["المنتج", "الباركود", "التصنيف"].map(
@@ -588,20 +588,20 @@ export default function InventoryPage() {
                 <button onClick={() => setShowMovementsModal(true)} className="shrink-0 whitespace-nowrap text-xs text-primary font-bold hover:underline">عرض الكل</button>
               </div>
               <div className="max-h-80 overflow-auto custom-scrollbar">
-                <table className="min-w-[320px] w-full text-right text-sm">
+                <table className="min-w-[320px] w-full text-center text-sm">
                   <thead className="app-table-head sticky top-0 z-10 border-b border-white/5">
                     <tr>
-                      <th className="py-3 font-bold text-xs px-2">المنتج</th>
+                      <th className="py-3 font-bold text-center text-xs px-2">المنتج</th>
                       <th className="py-3 font-bold text-center text-xs">النوع</th>
-                      <th className="py-3 font-bold text-right text-xs px-2">التاريخ</th>
+                      <th className="py-3 font-bold text-center text-xs px-2">التاريخ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
                     {loading ? (
                       Array.from({ length: 3 }, (_, index) => <tr key={`movement-loading-${index}`} className="inventory-row-skeleton" aria-hidden={index !== 0}>
-                        <td className="py-4 px-2"><span className="app-skeleton h-4 w-24" />{index === 0 && <span className="sr-only">جاري تحميل الحركات</span>}</td>
+                        <td className="py-4 px-2"><span className="app-skeleton mx-auto h-4 w-24" />{index === 0 && <span className="sr-only">جاري تحميل الحركات</span>}</td>
                         <td className="py-4"><span className="app-skeleton mx-auto h-5 w-12" /></td>
-                        <td className="py-4 px-2"><span className="app-skeleton h-4 w-16" /></td>
+                        <td className="py-4 px-2"><span className="app-skeleton mx-auto h-4 w-16" /></td>
                       </tr>)
                     ) : stockMovements.length === 0 ? (
                       <tr>
@@ -610,13 +610,13 @@ export default function InventoryPage() {
                     ) : (
                       stockMovements.map((move, i) => (
                         <tr key={i} className="hover:bg-white/5 transition-colors">
-                          <td className="py-4 font-medium px-2"><span className="block max-w-32 truncate" title={move.product}>{move.product}</span></td>
+                          <td className="py-4 font-medium px-2 text-center"><span className="block max-w-32 truncate mx-auto" title={move.product}>{move.product}</span></td>
                           <td className="py-4 text-center whitespace-nowrap">
                             <span className={`px-2 py-0.5 text-[9px] rounded-full font-bold border ${move.typeStyle}`}>
                               {move.type}
                             </span>
                           </td>
-                          <td className="py-4 text-right text-[#e2bfb0]/80 text-xs px-2 whitespace-nowrap">
+                          <td className="py-4 text-center text-[#e2bfb0]/80 text-xs px-2 whitespace-nowrap">
                             {move.date}
                           </td>
                         </tr>

@@ -58,8 +58,8 @@ export function InventoryTableRow({ item, onDelete, userRole, hasPendingApproval
               <span className="material-symbols-outlined text-on-surface-variant" aria-hidden="true">menu_book</span>
             )}
           </div>
-          <div className="text-right">
-            <div className="flex items-center gap-2">
+          <div className="text-center">
+            <div className="flex items-center justify-center gap-2">
               <span className="font-bold text-[#e5e2e1] group-hover:text-primary group-focus:text-primary">{item.nameAr}</span>
               {hasPendingApproval && (
                 <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/25">
@@ -80,9 +80,9 @@ export function InventoryTableRow({ item, onDelete, userRole, hasPendingApproval
           <span className="font-mono text-primary font-bold text-xs" dir="ltr">{item.units.find(unit => unit.unit_name === item.baseUnit)?.barcode || item.barcode || "—"}</span>
           <span className="text-[10px] opacity-60">باركود {item.baseUnit}</span>
           {item.barcode && item.barcode !== item.units.find(unit => unit.unit_name === item.baseUnit)?.barcode && (
-            <span className="font-mono text-[10px] text-amber-300/80 font-medium" dir="ltr" title="باركود العلبة (المصنعي)">علبة: {item.barcode}</span>
+            <span className="text-[10px] text-amber-300/80 font-medium" title="باركود العلبة المصنعي">علبة: <bdi className="font-mono" dir="ltr">{item.barcode}</bdi></span>
           )}
-          <span className="font-mono text-[10px] opacity-50" dir="ltr">كود الصنف: {item.sku}</span>
+          <span className="text-[10px] opacity-50">كود الصنف: <bdi className="font-mono" dir="ltr">{item.sku}</bdi></span>
         </div>
       </td>
 

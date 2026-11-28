@@ -59,7 +59,6 @@ export default function StockQuantityDialog({ productId, unit, approvalRequired,
         {inactiveStock && <p role="alert" className="text-sm text-red-400">للمنتج رصيد في مخزن غير نشط؛ يلزم تصحيح المخزن أولًا.</p>}
         <label className="block text-sm">الكمية الجديدة · {unit}<input className="app-field mt-2 w-full" type="number" min="0" step="0.01" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
         <label className="block text-sm">سبب التعديل<textarea className="app-field mt-2 w-full" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <p className="app-muted text-xs">{approvalRequired ? "يصل الطلب للمدير ولا يتغير الرصيد إلا بعد موافقته." : "يُعتمد التعديل ويُحدّث الرصيد عند الحفظ."}</p>
       </>}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <div className="flex flex-wrap gap-2"><button type="button" className="app-primary-button" disabled={loading || busy || !warehouse || !valid || reason.trim().length < 3 || inactiveStock} onClick={() => void submit()}>{busy ? "جارٍ الحفظ..." : approvalRequired ? "إرسال للمدير" : "حفظ الكمية"}</button><button type="button" className="app-secondary-button" disabled={busy} onClick={onClose}>إلغاء</button></div>

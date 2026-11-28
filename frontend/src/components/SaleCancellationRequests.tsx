@@ -69,7 +69,6 @@ export default function SaleCancellationRequests({ admin, revision, onOpenInvoic
 
   return <section className="app-panel space-y-3 p-5" aria-label="طلبات إلغاء المبيعات">
     <h2 className="text-lg font-bold">طلبات إلغاء المبيعات</h2>
-    <p className="app-muted text-sm">بعد موافقة المدير يؤكد صاحب الطلب التسوية لإتمام الإلغاء.</p>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {!error && rows.length === 0 && <p className="app-muted text-sm">لا توجد طلبات إلغاء.</p>}
     <div className="max-h-80 space-y-2 overflow-y-auto overscroll-contain">{rows.map(row => <article key={row.id} className="rounded-xl border border-white/10 p-3 text-sm">
@@ -81,7 +80,7 @@ export default function SaleCancellationRequests({ admin, revision, onOpenInvoic
       {admin && row.status === "PENDING" && <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy === row.id} className="app-primary-button" onClick={() => void decide(row, "approve")}>موافقة</button><button type="button" disabled={busy === row.id} className="app-secondary-button" onClick={() => setRejectId(row.id)}>رفض</button></div>}
       {admin && row.status === "AWAITING_SETTLEMENT" && row.rereview_requested && <button type="button" disabled={busy === row.id} className="app-secondary-button mt-3" onClick={() => void decide(row, "approve")}>مراجعة بعد تغير حالة الفاتورة</button>}
       {row.is_owner && row.status === "AWAITING_SETTLEMENT" && <button type="button" disabled={busy === row.id} className="app-primary-button mt-3" onClick={() => void settle(row)}>تأكيد التسوية وإتمام الإلغاء</button>}
-      {rejectId === row.id && <div className="mt-3 space-y-2"><label className="block">سبب الرفض<textarea className="app-field mt-1" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="app-primary-button" disabled={busy === row.id || reason.trim().length < 3} onClick={() => void decide(row, "reject")}>تأكيد الرفض</button><button type="button" className="app-secondary-button" onClick={() => setRejectId(null)}>تراجع</button></div>}
+      {rejectId === row.id && <div className="mt-3 space-y-2"><label className="block">سبب الرفض<textarea className="app-field mt-2" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label><button type="button" className="app-primary-button" disabled={busy === row.id || reason.trim().length < 3} onClick={() => void decide(row, "reject")}>تأكيد الرفض</button><button type="button" className="app-secondary-button" onClick={() => setRejectId(null)}>تراجع</button></div>}
     </article>)}</div>
     {hasMore && <button type="button" className="app-secondary-button" onClick={() => void (async () => {
       try { const page = await fetchApi(`/sale-cancellations?limit=50&offset=${rows.length}`, { silentErrors: true }) as Request[]; setRows(previous => [...previous, ...page]); setHasMore(page.length === 50); }

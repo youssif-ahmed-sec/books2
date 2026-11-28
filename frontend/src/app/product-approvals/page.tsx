@@ -153,8 +153,7 @@ function ProductApprovalsContent() {
         </section>
         <section className="app-panel min-w-0 max-h-[70vh] overflow-y-auto overscroll-contain p-6 custom-scrollbar" aria-label="تفاصيل الطلب">
           {!selected ? <p className="app-muted">اختر طلبًا لعرض تفاصيله.</p> : <div className="space-y-5">
-            <div><h2 className="text-xl font-bold">{selected.action === "UPDATE" ? "تعديل" : "حذف"} {selected.product_name}</h2>
-              <p className="app-muted mt-1 text-sm">{selected.action === "DELETE" ? "الحذف أرشفة للمنتج مع حفظ سجله، بعد التحقق من خلو جميع المخازن من رصيده وعدم وجود أمر شراء مفتوح." : "التعديلات المقترحة لا تُطبّق قبل موافقة المدير."}</p></div>
+            <div><h2 className="text-xl font-bold">{selected.action === "UPDATE" ? "تعديل" : "حذف"} {selected.product_name}</h2></div>
             {selected.action === "UPDATE" && <>
               <div className="space-y-3">
                 {changes.length ? changes.map(([key, value]) => (

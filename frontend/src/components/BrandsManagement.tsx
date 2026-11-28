@@ -124,13 +124,13 @@ export default function BrandsManagement() {
 
       <div className="glass rounded-3xl hi-fi-shadow border border-white/5 overflow-hidden">
         <div className="w-full overflow-x-auto pb-4 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-          <table className="w-full text-right border-collapse min-w-[600px]">
+          <table className="w-full text-center border-collapse min-w-[600px]">
             <thead className="app-table-head border-b border-white/5">
               <tr>
-                <th className="px-8 py-5 text-sm font-bold text-right w-[40%]">
+                <th className="px-8 py-5 text-sm font-bold text-center w-[40%]">
                   الاسم بالعربية
                 </th>
-                <th className="px-8 py-5 text-sm font-bold text-right w-[40%]">
+                <th className="px-8 py-5 text-sm font-bold text-center w-[40%]">
                   الاسم بالإنجليزية
                 </th>
                 <th className="px-8 py-5 text-sm font-bold text-center w-[20%]">
@@ -140,7 +140,7 @@ export default function BrandsManagement() {
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading ? (
-                [0, 1, 2].map(index => <tr key={index} aria-hidden={index !== 0}><td className="px-8 py-5"><span className="app-skeleton h-4 w-32" />{index === 0 && <span className="sr-only">جاري تحميل العلامات التجارية</span>}</td><td className="px-8 py-5"><span className="app-skeleton h-4 w-28" /></td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-8 w-16" /></td></tr>)
+                [0, 1, 2].map(index => <tr key={index} aria-hidden={index !== 0}><td className="px-8 py-5"><span className="app-skeleton mx-auto h-4 w-32" />{index === 0 && <span className="sr-only">جاري تحميل العلامات التجارية</span>}</td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-4 w-28" /></td><td className="px-8 py-5"><span className="app-skeleton mx-auto h-8 w-16" /></td></tr>)
               ) : brands.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="text-center py-10 text-on-surface-variant text-sm">
@@ -150,11 +150,11 @@ export default function BrandsManagement() {
               ) : (
                 brands.map((b) => (
                   <tr key={b.id} className="hover:bg-white/[0.02] transition-colors group">
-                    <td className="px-8 py-5">
+                    <td className="px-8 py-5 text-center">
                       <p className="font-bold text-white text-sm">{b.name_ar}</p>
                     </td>
-                    <td className="px-8 py-5">
-                      {b.name_en && <p className="text-sm text-[#e2bfb0]/80" dir="ltr" style={{ textAlign: "right" }}>{b.name_en}</p>}
+                    <td className="px-8 py-5 text-center">
+                      {b.name_en && <p className="text-sm text-[#e2bfb0]/80 text-center" dir="ltr">{b.name_en}</p>}
                     </td>
                     <td className="px-8 py-5">
                       <div className="flex items-center justify-center gap-2">

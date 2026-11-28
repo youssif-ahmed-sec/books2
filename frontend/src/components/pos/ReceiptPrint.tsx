@@ -45,7 +45,7 @@ export const ReceiptPrint = forwardRef<HTMLDivElement, ReceiptPrintProps>(({ ord
       {order?.nextDueDate && field("استحقاق الدفعة القادمة", order.nextDueDate)}
     </div>
 
-    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginTop: 8, fontSize: 10 }}>
+    <table className="receipt-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginTop: 8, fontSize: 10 }}>
       <thead><tr style={{ borderBottom: "2px solid #000" }}>
         <th style={{ textAlign: "right", width: "30%" }}>المنتج</th><th style={{ textAlign: "center", width: "14%" }}>التسعير</th>
         <th style={{ textAlign: "center", width: "13%" }}>الوحدة</th><th style={{ textAlign: "center", width: "8%" }}>العدد</th>

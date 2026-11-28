@@ -168,7 +168,7 @@ function FinancialsContent() {
       {loadError && <p role="alert" className="app-panel rounded-xl border-red-500/30 p-4 text-sm text-red-300">تعذر تحديث الحركات المالية. حاول تحديث الصفحة.</p>}
       <div className="app-panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
+          <table className="w-full text-center text-sm">
             <thead className="app-table-head border-b border-white/5">
               <tr>
                 <th className="px-4 py-3 font-medium">التاريخ</th>
@@ -226,7 +226,7 @@ function FinancialsContent() {
               <input type="hidden" {...register("type")} />
 
               <div>
-                <label className="block text-sm font-medium text-[#e2bfb0] mb-1">
+                <label className="block text-sm font-medium text-[#e2bfb0] mb-2">
                   {watchType === "expense" ? "تصنيف المصروف" : "مصدر الإيراد"} <span className="text-red-500">*</span>
                 </label>
                 <input {...register("category")} className="app-field" />
@@ -234,13 +234,13 @@ function FinancialsContent() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#e2bfb0] mb-1">المبلغ <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-[#e2bfb0] mb-2">المبلغ <span className="text-red-500">*</span></label>
                 <input type="number" step="0.01" {...register("amount")} className="app-field" />
                 {errors.amount && <p className="text-red-500 text-xs mt-1">{errors.amount.message}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#e2bfb0] mb-1">الوصف</label>
+                <label className="block text-sm font-medium text-[#e2bfb0] mb-2">الوصف</label>
                 <textarea {...register("description")} className="app-field" rows={3}></textarea>
               </div>
 

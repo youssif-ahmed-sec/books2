@@ -1326,7 +1326,7 @@ export default function POSPage() {
 
             <div className="grid gap-3">
               <label className="block text-sm">رقم التليفون
-                <input className="app-field mt-1" type="tel" inputMode="numeric" dir="ltr" value={customerPhone}
+                <input className="app-field mt-2" type="tel" inputMode="numeric" dir="ltr" value={customerPhone}
                   onChange={event => {
                     const phone = event.target.value.replace(/[^0-9]/g, "").slice(0, 11);
                     if (phone === customerPhone) return;
@@ -1388,10 +1388,10 @@ export default function POSPage() {
               <ProductSelect label="نوع العميل" value={customerType} onChange={setCustomerType} disabled={savingCustomer || updatingCustomer || isProcessing || (customerLookup === "found" && !editingFoundCustomer)}
                 placeholder="نوع العميل" options={customerTypes} allowClear={false} />
               <label className="block text-sm">اسم العميل · اختياري
-                <input className="app-field mt-1" value={customerName} onChange={event => { setCustomerName(event.target.value); setSaleCustomerName(event.target.value); }} placeholder={customerLookup === "new" ? "عميل نقدي" : "أدخل رقم الهاتف أولًا"} maxLength={120} autoComplete="name" disabled={savingCustomer || updatingCustomer || isProcessing || (customerLookup !== "new" && !(customerLookup === "found" && editingFoundCustomer))} />
+                <input className="app-field mt-2" value={customerName} onChange={event => { setCustomerName(event.target.value); setSaleCustomerName(event.target.value); }} placeholder={customerLookup === "new" ? "عميل نقدي" : "أدخل رقم الهاتف أولًا"} maxLength={120} autoComplete="name" disabled={savingCustomer || updatingCustomer || isProcessing || (customerLookup !== "new" && !(customerLookup === "found" && editingFoundCustomer))} />
               </label>
               {customerLookup === "found" && <>
-                <div className="min-w-0 text-sm"><span className="mb-1 block">{isDelivery ? "عنوان التوصيل على الفاتورة" : "عنوان العميل المسجل"}</span>
+                <div className="min-w-0 text-sm"><span className="mb-2 block">{isDelivery ? "عنوان التوصيل على الفاتورة" : "عنوان العميل المسجل"}</span>
                   <ProductSelect label={isDelivery ? "عنوان التوصيل على الفاتورة" : "عنوان العميل المسجل"} value={customerAddress} onChange={setCustomerAddress} disabled={savingAddress || isProcessing}
                     placeholder="بدون عنوان" options={(customers.find(customer => customer.id === selectedCustomer)?.addresses || []).map(address => ({ value: address, label: address }))} allowClear />
                 </div>
@@ -1402,8 +1402,8 @@ export default function POSPage() {
                 </div> : <button type="button" className="app-secondary-button" onClick={() => setAddingAddress(true)} disabled={isProcessing}>إضافة عنوان جديد</button>}
               </>}
               {customerLookup === "new" && <>
-                <label className="block text-sm">العنوان <span className="app-muted">(اختياري)</span>
-                  <input className="app-field mt-1" value={customerAddress} onChange={event => setCustomerAddress(event.target.value)} autoComplete="street-address" disabled={savingCustomer || isProcessing} />
+                <label className="block text-sm">العنوان <span className="app-muted">· اختياري</span>
+                  <input className="app-field mt-2" value={customerAddress} onChange={event => setCustomerAddress(event.target.value)} autoComplete="street-address" disabled={savingCustomer || isProcessing} />
                 </label>
               </>}
               {customerSaveError && <p role="alert" className="text-sm text-red-400">{customerSaveError}</p>}
@@ -1417,7 +1417,7 @@ export default function POSPage() {
                   className={isDelivery ? "app-primary-button justify-center" : "app-secondary-button justify-center"}>دليفري</button>
               </div>
               {isDelivery && <label className="block text-sm">رسوم التوصيل *
-                <input className="app-field mt-1" type="number" inputMode="decimal" min="0" step="0.01" value={deliveryFee}
+                <input className="app-field mt-2" type="number" inputMode="decimal" min="0" step="0.01" value={deliveryFee}
                   onChange={event => setDeliveryFee(event.target.value)} disabled={isProcessing} placeholder="0 لو التوصيل مجاني" />
               </label>}
               <div className="flex justify-between items-center text-sm">
@@ -1465,7 +1465,7 @@ export default function POSPage() {
               </div>
               {discountAmount > 0 && <div className="flex justify-between text-sm"><span>قيمة الخصم</span><span>-{discountAmount.toFixed(2)} ج.م</span></div>}
               {isDelivery && validDeliveryFee && <div className="flex justify-between text-sm"><span>رسوم التوصيل</span><span>+{(shippingCents / 100).toFixed(2)} ج.م</span></div>}
-              {walletFee > 0 && <div className="flex justify-between text-sm"><span>ضريبة المحفظة (١٪)</span><span>+{walletFee.toFixed(2)} ج.م</span></div>}
+              {walletFee > 0 && <div className="flex justify-between text-sm"><span>ضريبة المحفظة · ١٪</span><span>+{walletFee.toFixed(2)} ج.م</span></div>}
 
               <div className="flex justify-between items-center text-xl">
                 <span className="font-black text-on-surface">الصافي:</span>
@@ -1482,7 +1482,7 @@ export default function POSPage() {
                   <kbd className="rounded bg-black/10 px-1 text-[10px] font-mono opacity-80">F2</kbd>
                 </button>
               </div>
-              {isCreditSale && <label className="block text-sm">المبلغ المسدد من قيمة الفاتورة <span className="app-muted text-xs">(اتركه 0 للآجل الكامل)</span>
+              {isCreditSale && <label className="block text-sm">المبلغ المسدد من قيمة الفاتورة <span className="app-muted text-xs">· اتركه 0 للآجل الكامل</span>
                 <input className="app-field mt-2" type="number" inputMode="decimal" min="0" max={baseTotal} step="0.01"
                   value={cashReceived} onChange={event => setCashReceived(event.target.value)} disabled={isProcessing} placeholder="0" />
               </label>}
@@ -1492,10 +1492,10 @@ export default function POSPage() {
               <ProductSelect label="طريقة الدفع" value={paymentMethod} disabled={isProcessing}
                 onChange={setPaymentMethod}
                 placeholder="طريقة الدفع" options={[{ value: "Cash", label: "كاش" }, { value: "Instapay", label: "إنستا باي" }, { value: "Credit Card", label: "فيزا" }, ...(walletAvailable ? [{ value: "Wallet", label: "محفظة" }] : [])]} allowClear={false} /></>}
-              {isCreditSale && validReceivedAmount && receivedCents < baseTotalCents && <><label className="block text-sm font-semibold text-on-surface-variant">طريقة تحصيل الباقي لاحقًا <span className="text-amber-400 font-normal text-xs">(مطلوب للمتبقي)</span></label>
+              {isCreditSale && validReceivedAmount && receivedCents < baseTotalCents && <><label className="block text-sm font-semibold text-on-surface-variant">طريقة تحصيل الباقي لاحقًا <span className="text-amber-400 font-normal text-xs">· مطلوب للمتبقي</span></label>
                 <ProductSelect label="طريقة تحصيل الباقي لاحقًا" value={expectedCollectionMethod} onChange={setExpectedCollectionMethod} disabled={isProcessing}
                   placeholder="اختر وسيلة تحصيل الباقي" options={[{ value: "Cash", label: "كاش" }, { value: "Instapay", label: "إنستا باي" }, { value: "Credit Card", label: "فيزا" }, ...(walletAvailable ? [{ value: "Wallet", label: "محفظة" }] : [])]} allowClear={false} />
-                <div className="text-sm font-semibold text-on-surface-variant">تاريخ استحقاق الدفعة القادمة <span className="text-amber-400 font-normal text-xs">(مطلوب للمتبقي)</span>
+                <div className="text-sm font-semibold text-on-surface-variant">تاريخ استحقاق الدفعة القادمة <span className="text-amber-400 font-normal text-xs">· مطلوب للمتبقي</span>
                   <div className="mt-2"><input type="date" aria-label="تاريخ استحقاق الدفعة القادمة" value={nextDueDate} onChange={e => setNextDueDate(e.target.value)} min={cairoToday()} disabled={isProcessing} className="app-field" /></div>
                 </div>
               </>}
@@ -1792,8 +1792,8 @@ export default function POSPage() {
         </div>
       </main>
 
-      {heldOpen && hydrated && createPortal(<div className="fixed inset-0 z-[115] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="السلال المعلّقة" dir="rtl">
-        <div className="app-panel app-dialog-surface flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl p-5 shadow-2xl">
+      {heldOpen && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[115] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="السلال المعلّقة" dir="rtl">
+        <div className="motion-dialog app-panel app-dialog-surface flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl p-5 shadow-2xl">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold">السلال المعلّقة</h2>
             <button type="button" className="app-icon-button" aria-label="إغلاق" onClick={() => setHeldOpen(false)}><span className="material-symbols-outlined">close</span></button>
@@ -1811,12 +1811,11 @@ export default function POSPage() {
               </div>
             </div>)}
           </div>
-          <p className="app-muted mt-3 text-xs">محفوظة على هذا الجهاز لمدة ٧ أيام.</p>
         </div>
       </div>, document.body)}
 
-      {pendingCheckout && hydrated && createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="التحقق من محاولة البيع" dir="rtl">
-        <div className="app-panel app-dialog-surface w-full max-w-md rounded-2xl p-6 shadow-2xl">
+      {pendingCheckout && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="التحقق من محاولة البيع" dir="rtl">
+        <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md rounded-2xl p-6 shadow-2xl">
           <span className="material-symbols-outlined text-3xl text-amber-300" aria-hidden="true">pending_actions</span>
           <h2 className="mt-2 text-lg font-bold">نتيجة البيع غير مؤكدة</h2>
           <p className="app-muted mt-2 text-sm">السلة محفوظة. تحقق من الفاتورة أو أعد نفس المحاولة؛ لن يتكرر البيع.</p>
@@ -1828,9 +1827,9 @@ export default function POSPage() {
         </div>
       </div>, document.body)}
 
-      {pendingProduct && hydrated && createPortal(<div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label={`اختيار الوحدة والسعر لـ${pendingProduct.name_ar}`} dir="rtl" onKeyDown={event => { if (event.key === "Escape") { setPendingProduct(null); searchInput.current?.focus(); } }}>
-        <div className="app-panel app-dialog-surface w-full max-w-md rounded-2xl p-5 shadow-2xl">
-          <div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{pendingProduct.name_ar}</h2><p className="app-muted text-sm">اختيار الوحدة والسعر</p></div><button type="button" aria-label="إغلاق" onClick={() => { setPendingProduct(null); searchInput.current?.focus(); }} className="app-icon-button"><span className="material-symbols-outlined">close</span></button></div>
+      {pendingProduct && hydrated && createPortal(<div className="motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label={`اختيار الوحدة والسعر لـ${pendingProduct.name_ar}`} dir="rtl" onKeyDown={event => { if (event.key === "Escape") { setPendingProduct(null); searchInput.current?.focus(); } }}>
+        <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md rounded-2xl p-5 shadow-2xl">
+          <div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{pendingProduct.name_ar}</h2></div><button type="button" aria-label="إغلاق" onClick={() => { setPendingProduct(null); searchInput.current?.focus(); }} className="app-icon-button"><span className="material-symbols-outlined">close</span></button></div>
           <div className="space-y-4">
             <div>
               <h3 className="mb-2 text-sm font-semibold">الوحدة</h3>
