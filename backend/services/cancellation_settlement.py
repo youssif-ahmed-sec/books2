@@ -86,14 +86,19 @@ async def _verified_correction_parent(db: AsyncSession, order: Order) -> SaleCor
         if Counter(actual) != Counter(expected) or any(p.user_id != parent.requested_by for p in actual_payments):
             raise ValueError
         cash_shift_ids = {payment.shift_id for payment in actual_payments if payment.method == "Cash"}
-        if None in cash_shift_ids or any(payment.shift_id is not None for payment in actual_payments if payment.method != "Cash"):
+        if any(payment.shift_id is not None for payment in actual_payments if payment.method != "Cash"):
             raise ValueError
-        if cash_shift_ids:
+        if None in cash_shift_ids:
+            requester_role = (await db.execute(select(User.role).where(User.id == parent.requested_by))).scalar_one_or_none()
+            if requester_role != RoleEnum.CASHIER_ORDERS:
+                raise ValueError
+        non_null_shift_ids = {shift_id for shift_id in cash_shift_ids if shift_id is not None}
+        if non_null_shift_ids:
             shifts = (await db.execute(select(CashShift.user_id, User.role).join(
                 User, User.id == CashShift.user_id,
-            ).where(CashShift.id.in_(cash_shift_ids)))).all()
+            ).where(CashShift.id.in_(non_null_shift_ids)))).all()
             # The payment records the cashier. The drawer can belong to that cashier or a manager.
-            if len(shifts) != len(cash_shift_ids) or any(
+            if len(shifts) != len(non_null_shift_ids) or any(
                 owner_id != parent.requested_by and role != RoleEnum.ADMIN for owner_id, role in shifts
             ):
                 raise ValueError

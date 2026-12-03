@@ -1048,7 +1048,7 @@ export default function POSPage() {
     isCreditSale && nextDueDate && nextDueDate < cairoToday() ? "تاريخ الاستحقاق لا يمكن أن يكون في الماضي" :
     !posPaymentMethods.some(method => method === paymentMethod) ? "اختر طريقة دفع متاحة" :
     ((paymentMethod === "Wallet" && (!isCreditSale || receivedAmount > 0)) || (isCreditSale && receivedCents < baseTotalCents && expectedCollectionMethod === "Wallet")) && !walletAvailable ? "المحفظة تحتاج تحديث السيرفر قبل البيع بها" :
-    paymentMethod === "Cash" && (!isCreditSale || receivedAmount > 0) && shiftOpen !== true ? (shiftError || "افتح وردية الصندوق قبل البيع النقدي") : "");
+    (userRole ?? getUserRole()) === "ADMIN" && paymentMethod === "Cash" && (!isCreditSale || receivedAmount > 0) && shiftOpen !== true ? (shiftError || "افتح وردية الصندوق قبل البيع النقدي") : "");
 
   const finishSale = (res: CompletedCheckout, sold: PosDraft, printNow: boolean) => {
     playUiSound("saleComplete");
@@ -1256,13 +1256,11 @@ export default function POSPage() {
 
 
       <main className="app-main flex min-w-0 flex-col gap-5" inert={Boolean(pendingCheckout)}>
-        {userRole === "CASHIER_ORDERS" && <Link className="app-secondary-button self-start" href="/orders?corrections=1&cancellations=1">طلبات الفواتير</Link>}
         {lastOrder && <div role="status" className="app-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-primary/30 p-4">
           <div><strong className="text-primary">تم البيع · {lastOrder.totalAmount.toFixed(2)} ج.م</strong>
             <p className="app-muted text-sm">فاتورة {lastOrder.publicNumber} · {printStatus}</p></div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="app-secondary-button" onClick={() => setReceiptOpen(true)}>عرض الفاتورة</button>
-            {userRole === "CASHIER_ORDERS" && <Link className="app-secondary-button" href={`/orders?invoice_id=${encodeURIComponent(lastOrder.id)}`}>إدارة الفاتورة</Link>}
             <button type="button" className="app-secondary-button flex items-center gap-2" onClick={() => {
               const methodNames: Record<string, string> = { Cash: "نقدي", Instapay: "إنستا باي", Wallet: "محفظة إلكترونية", Credit: "آجل", "آجل": "آجل" };
               const dateStr = lastOrder.createdAt
@@ -1510,7 +1508,7 @@ export default function POSPage() {
                   <div className="mt-2"><input type="date" aria-label="تاريخ استحقاق الدفعة القادمة" value={nextDueDate} onChange={e => setNextDueDate(e.target.value)} min={cairoToday()} disabled={isProcessing} className="app-field" /></div>
                 </div>
               </>}
-              {paymentMethod === "Cash" && (!isCreditSale || receivedAmount > 0) && <>
+              {(userRole ?? getUserRole()) === "ADMIN" && paymentMethod === "Cash" && (!isCreditSale || receivedAmount > 0) && <>
                 {shiftOpen !== true && <p className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-300">
                   {shiftError || "افتح وردية الصندوق قبل البيع النقدي."} <Link href="/cash-register" className="font-bold underline">فتح الصندوق</Link>
                 </p>}

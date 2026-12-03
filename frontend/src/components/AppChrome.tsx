@@ -20,7 +20,7 @@ const pages: Record<string, { title: string; roles: readonly UserRole[] }> = {
   "/inventory": { title: "إدارة المخزون", roles: inventoryRoles },
   "/inventory/product": { title: "تفاصيل المنتج", roles: inventoryRoles },
   "/offers": { title: "العروض", roles: inventoryRoles },
-  "/orders": { title: "الفواتير", roles: salesRoles },
+  "/orders": { title: "الفواتير", roles: adminRoles },
   "/pos": { title: "نقطة البيع", roles: salesRoles },
   "/product-approvals": { title: "طلبات المنتجات", roles: inventoryRoles },
   "/purchases": { title: "المشتريات", roles: inventoryRoles },
@@ -50,6 +50,5 @@ export default function AppChrome() {
   }, [page]);
 
   if (!page || !userRole || !page.roles.includes(userRole)) return null;
-  const cashierRequests = pathname === "/orders" && userRole === "CASHIER_ORDERS";
-  return <><SideNav /><TopNav title={cashierRequests ? "طلبات الفواتير" : page.title} allowSectionSearch={!cashierRequests} /></>;
+  return <><SideNav /><TopNav title={page.title} /></>;
 }

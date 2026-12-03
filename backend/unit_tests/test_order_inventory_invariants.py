@@ -1045,10 +1045,10 @@ async def test_correction_request_preserves_evidence_is_private_and_excludes_can
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("new_method", ["Cash", "Credit Card", "Wallet"])
-@pytest.mark.parametrize("shared_admin_shift", [False, True])
-async def test_prepaid_correction_atomically_replaces_sale_and_settles_difference(database, new_method, shared_admin_shift, monkeypatch):
+@pytest.mark.parametrize("admin_shift_only", [False, True])
+async def test_prepaid_correction_atomically_replaces_sale_and_settles_difference(database, new_method, admin_shift_only, monkeypatch):
     cashier_id, admin_id, warehouse_id, product_id, unit_id = [uuid4() for _ in range(5)]
-    shift_owner_id = admin_id if shared_admin_shift else cashier_id
+    shift_owner_id = admin_id if admin_shift_only else cashier_id
     async with database() as db:
         cashier = User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS, is_active=True, is_deleted=False)
         admin = User(id=admin_id, role=RoleEnum.ADMIN, is_active=True, is_deleted=False)
@@ -1072,7 +1072,8 @@ async def test_prepaid_correction_atomically_replaces_sale_and_settles_differenc
             items.append({"product_id": product_id, "unit_id": unit_id, "price_level": "Retail", "quantity": 1})
         proposal = CorrectionProposal(request_id=uuid4(), warehouse_id=warehouse_id, payment_method=new_method, items=items)
         row = await create_correction_request(db, sale["id"], proposal, cashier)
-        await review_correction_request(db, row.id, admin)
+        assert row.manual_review is admin_shift_only
+        await review_correction_request(db, row.id, admin, manual_review_confirmed=admin_shift_only)
         await db.commit()
         correction_id = row.id
 
@@ -1125,8 +1126,12 @@ async def test_prepaid_correction_atomically_replaces_sale_and_settles_differenc
         payments = (await db.execute(select(Payment))).scalars().all()
         assert len(payments) == (2 if new_method == "Cash" else 3)
         cash = (await db.execute(select(CashShift).where(CashShift.user_id == shift_owner_id, CashShift.status == "OPEN"))).scalar_one()
-        assert {payment.shift_id for payment in payments if payment.method == "Cash"} == {cash.id}
-        assert await expected_cash(db, cash) == (100 if new_method == "Cash" else 0)
+        if admin_shift_only:
+            assert {payment.shift_id for payment in payments if payment.method == "Cash"} == {None}
+            assert await expected_cash(db, cash) == 0
+        else:
+            assert {payment.shift_id for payment in payments if payment.method == "Cash"} == {cash.id}
+            assert await expected_cash(db, cash) == (100 if new_method == "Cash" else 0)
         admin = (await db.execute(select(User).where(User.id == admin_id))).scalar_one()
         cancellation_id = uuid4()
         cancellation = await create_cancellation_request(CancellationInput(request_id=cancellation_id, order_id=corrected_id), db, cashier)
@@ -1952,11 +1957,10 @@ async def test_cashier_shift_routes_are_admin_only_and_expose_reconciliation_to_
 
 @pytest.mark.asyncio
 async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(database):
-    admin_id, other_admin_id, cashier_id, warehouse_id, old_id, new_id, old_unit, new_unit = [uuid4() for _ in range(8)]
+    admin_id, cashier_id, warehouse_id, old_id, new_id, old_unit, new_unit = [uuid4() for _ in range(7)]
     async with database() as db:
         db.add_all([
             User(id=admin_id, role=RoleEnum.ADMIN),
-            User(id=other_admin_id, role=RoleEnum.ADMIN),
             User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS),
             Warehouse(id=warehouse_id, name="Local journey"),
             Product(id=old_id, sku="JOURNEY-OLD", name_en="Old", name_ar="قديم", base_unit="Piece"),
@@ -1980,7 +1984,7 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
         async with database() as db:
             yield db
 
-    actor = {"id": admin_id, "role": RoleEnum.ADMIN}
+    actor = {"id": cashier_id, "role": RoleEnum.CASHIER_ORDERS}
     app.dependency_overrides[get_db] = isolated_db
     app.dependency_overrides[get_current_user] = lambda: User(id=actor["id"], role=actor["role"])
     try:
@@ -1989,24 +1993,6 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
                 "request_id": str(uuid4()), "warehouse_id": str(warehouse_id),
                 "items": [{"product_id": str(old_id), "unit_id": str(old_unit), "quantity": 2}],
             }
-            actor.update(id=cashier_id, role=RoleEnum.CASHIER_ORDERS)
-            assert (await client.post("/api/v1/orders", json=sale_payload)).status_code == 400
-
-            actor.update(id=admin_id, role=RoleEnum.ADMIN)
-            opened = await client.post("/api/v1/cash-register/open", json={"opening_cash": 100})
-            assert opened.status_code == 201, opened.text
-            assert opened.json()["expected_cash"] == 100
-
-            actor.update(id=other_admin_id, role=RoleEnum.ADMIN)
-            assert (await client.post("/api/v1/cash-register/open", json={"opening_cash": 0})).status_code == 201
-            actor.update(id=cashier_id, role=RoleEnum.CASHIER_ORDERS)
-            ambiguous = await client.post("/api/v1/orders", json=sale_payload)
-            assert ambiguous.status_code == 400, ambiguous.text
-            assert "أكثر من وردية" in ambiguous.json()["detail"]
-            actor.update(id=other_admin_id, role=RoleEnum.ADMIN)
-            assert (await client.post("/api/v1/cash-register/close", json={"closing_cash": 0})).status_code == 200
-
-            actor.update(id=cashier_id, role=RoleEnum.CASHIER_ORDERS)
             sale = await client.post("/api/v1/orders", json=sale_payload)
             assert sale.status_code == 201, sale.text
             order_id = sale.json()["id"]
@@ -2014,7 +2000,12 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
             assert sale.json()["total_amount"] == 60
             assert (await client.get("/api/v1/orders")).json() == []
             assert (await client.get(f"/api/v1/returns/lookup/{order_id[-12:]}")).status_code == 403
+
             actor.update(id=admin_id, role=RoleEnum.ADMIN)
+            opened = await client.post("/api/v1/cash-register/open", json={"opening_cash": 100})
+            assert opened.status_code == 201, opened.text
+            assert opened.json()["expected_cash"] == 100
+
             found = await client.get(f"/api/v1/returns/lookup/{order_id[-12:]}")
             assert found.status_code == 200 and found.json()["id"] == order_id
             eligibility = await client.get(f"/api/v1/returns/eligibility/{order_id}")
@@ -2045,11 +2036,11 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
             assert quote.status_code == 200 and quote.json()["refund_amount"] == "30.00"
             refunded = await client.post("/api/v1/returns", json=refund)
             assert refunded.status_code == 201, refunded.text
-            assert (await client.get("/api/v1/cash-register/current")).json()["expected_cash"] == 140
-            closed = await client.post("/api/v1/cash-register/close", json={"closing_cash": 135})
+            assert (await client.get("/api/v1/cash-register/current")).json()["expected_cash"] == 80
+            closed = await client.post("/api/v1/cash-register/close", json={"closing_cash": 75})
             assert closed.status_code == 200, closed.text
-            assert closed.json()["closing_cash"] == 135
-            assert closed.json()["expected_cash"] == 140 and closed.json()["difference"] == -5
+            assert closed.json()["closing_cash"] == 75
+            assert closed.json()["expected_cash"] == 80 and closed.json()["difference"] == -5
 
         async with database() as db:
             balances = {row.product_id: row.current_stock for row in
@@ -2057,12 +2048,15 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
             assert balances == {old_id: 5, new_id: 4}
             shift = (await db.execute(select(CashShift).where(CashShift.user_id == admin_id))).scalar_one()
             payment_rows = (await db.execute(select(Payment))).scalars().all()
-            assert {row.shift_id for row in payment_rows} == {shift.id}
+            sale_payment = next(row for row in payment_rows if row.kind == "SALE" and row.amount == Decimal("60"))
+            assert sale_payment.shift_id is None
+            admin_payments = [row for row in payment_rows if row is not sale_payment]
+            assert {row.shift_id for row in admin_payments} == {shift.id}
             payments = [(row.kind, row.amount) for row in payment_rows]
             assert sorted(payments) == sorted([
                 ("SALE", Decimal("60")), ("SALE", Decimal("10")), ("REFUND", Decimal("30")),
             ])
-            assert shift.status == "CLOSED" and shift.expected_cash == 140 and shift.closing_cash == 135
+            assert shift.status == "CLOSED" and shift.expected_cash == 80 and shift.closing_cash == 75
             assert len((await db.execute(select(SalesReturn))).scalars().all()) == 2
     finally:
         app.dependency_overrides.pop(get_db, None)
@@ -2516,10 +2510,6 @@ async def test_real_login_roles_inventory_receipt_and_cashier_checkout(database)
                 "/api/v1/cash-register/open", headers=cashier_headers, json={"opening_cash": 0},
             )
             assert denied_shift.status_code == 403
-            opened = await client.post(
-                "/api/v1/cash-register/open", headers=headers[RoleEnum.ADMIN], json={"opening_cash": 0},
-            )
-            assert opened.status_code == 201, opened.text
             checkout = await client.post(
                 "/api/v1/orders", headers=cashier_headers,
                 json={
