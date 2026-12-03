@@ -182,6 +182,14 @@ class QuotationItemResponse(OrderItemResponse):
     returned_amount: float = 0
 
 
+class InvoiceAfterReturn(BaseModel):
+    subtotal: float
+    discount_amount: float
+    tax_amount: float
+    amount_received: float | None = None
+    remaining_amount: float | None = None
+
+
 class QuotationResponse(OrderResponse):
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
@@ -191,4 +199,6 @@ class QuotationResponse(OrderResponse):
     received_method: Optional[str] = None
     returned_total: float = 0
     net_total: float = 0
+    after_return: InvoiceAfterReturn | None = None
+    corrected_invoice_id: UUID | None = None
     items: List[QuotationItemResponse]

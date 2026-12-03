@@ -280,7 +280,7 @@ export default function CustomersPage() {
         const account = await fetchApi(`/customers/${customer.id}/statement`);
         if (request === profileRequest.current) setStatement(account);
       }
-      if (tab === "payments") {
+      if (tab === "payments" && userRole === "ADMIN") {
         setPaymentCustomer(customer); setPaymentAmount(0); setNextDueDate(""); setPaymentError("");
         const [payments, openDues] = await Promise.all([fetchApi(`/customers/${customer.id}/payments`), fetchApi(`/customers/${customer.id}/dues`)]);
         if (request === profileRequest.current) { setPaymentHistory(payments); setDues(openDues); }
@@ -493,7 +493,7 @@ export default function CustomersPage() {
             <button type="button" aria-label="إغلاق ملف العميل" className="app-icon-button !rounded-xl" onClick={() => { ++profileRequest.current; setProfileCustomer(null); setPaymentCustomer(null); setSelectedInvoiceId(null); }}><span className="material-symbols-outlined" aria-hidden="true">close</span></button>
           </header>
           <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-current/10 px-4 py-2 sm:px-6" aria-label="أقسام ملف العميل">
-            {([ ["details", "البيانات"], ...(userRole === "ADMIN" ? [["statement", "كشف الحساب"]] : []), ["payments", "التحصيل"], ["followup", "المتابعة"] ] as Array<["details" | "statement" | "payments" | "followup", string]>).map(([tab, label]) =>
+            {([ ["details", "البيانات"], ...(userRole === "ADMIN" ? [["statement", "كشف الحساب"], ["payments", "التحصيل"]] : []), ["followup", "المتابعة"] ] as Array<["details" | "statement" | "payments" | "followup", string]>).map(([tab, label]) =>
               <button key={tab} type="button" aria-current={profileTab === tab ? "page" : undefined} className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold ${profileTab === tab ? "bg-primary text-white" : "app-muted hover:bg-white/5"}`} onClick={() => void selectProfileTab(profileCustomer, tab)}>{label}</button>
             )}
           </nav>
@@ -599,7 +599,7 @@ export default function CustomersPage() {
                 </div>)}</div>
                 <div className="flex justify-between border-t border-current/10 pt-3 font-bold"><span>الرصيد الحالي</span><span>{formatCurrency(statement.closing_balance)}</span></div></>}
             </div>}
-            {profileTab === "payments" && <div className="space-y-6">
+            {profileTab === "payments" && userRole === "ADMIN" && <div className="space-y-6">
               <div className="flex items-baseline justify-between border-b border-current/10 pb-4"><span className="app-muted text-sm">الرصيد المستحق</span><strong className="text-xl">{formatCurrency(profileCustomer.balance)}</strong></div>
               {dues && <div className="space-y-2 text-sm"><h3 className="font-semibold">الفواتير المستحقة</h3>
                 {dues.unlinked_balance > 0 && <div className="app-muted border-b border-current/10 py-2">رصيد سابق غير مربوط بفاتورة: {formatCurrency(dues.unlinked_balance)} · موعده غير مسجل</div>}
@@ -623,7 +623,7 @@ export default function CustomersPage() {
         </section>
       </div>, document.body)}
 
-      {selectedInvoiceId && <InvoiceDetailsDialog key={selectedInvoiceId} invoiceId={selectedInvoiceId} onClose={() => setSelectedInvoiceId(null)} />}
+      {selectedInvoiceId && <InvoiceDetailsDialog key={selectedInvoiceId} invoiceId={selectedInvoiceId} onClose={() => setSelectedInvoiceId(null)} onOpenInvoice={setSelectedInvoiceId} />}
 
       {isSlideoverOpen && hydrated && createPortal(
         <div className="fixed inset-0 z-[110] flex justify-end" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="customer-form-title">

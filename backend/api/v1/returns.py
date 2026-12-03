@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 import re
 
-from core.dependencies import require_pos_orders_access
+from core.dependencies import require_admin
 from core.idempotency import IdempotencyConflict
 from database import get_db
 from models.returns import SalesReturn
@@ -14,7 +14,7 @@ from models.order import Order, OrderItem, OrderStatusEnum
 from models.customer import Customer
 from models.product import Product, ProductUnit
 from models.inventory import InventoryTransaction, TransactionTypeEnum
-from models.user import User, RoleEnum
+from models.user import User
 from schemas.returns import SalesReturnCreate, SalesReturnPreview, SalesReturnReceipt, SalesReturnResponse
 from services.return_service import ReturnService
 
@@ -30,7 +30,7 @@ async def search_returnable_invoices(
     q: str = "",
     limit: int = 15,
     db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     term = q.strip()
     query = select(Order, Customer.name, Customer.phone).outerjoin(
@@ -83,7 +83,7 @@ async def search_returnable_invoices(
 async def lookup_invoice(
     invoice_number: str,
     db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     raw = invoice_number.strip().lower()
     clean = raw
@@ -140,7 +140,7 @@ async def lookup_invoice(
 async def return_eligibility(
     order_id: UUID,
     db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     order = (await db.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
     if order is None:
@@ -158,11 +158,13 @@ async def return_eligibility(
     ).join(
         ProductUnit, ProductUnit.id == OrderItem.unit_id,
     ).where(OrderItem.order_id == order_id))).all()
+    item_ids = [item.id for item, _, _ in rows]
+    returned_by_item = dict((await db.execute(select(
+        SalesReturnLine.order_item_id, func.sum(SalesReturnLine.quantity),
+    ).where(SalesReturnLine.order_item_id.in_(item_ids)).group_by(SalesReturnLine.order_item_id))).all()) if item_ids else {}
     result = []
     for item, product_name, unit_name in rows:
-        returned = (await db.execute(select(func.coalesce(func.sum(SalesReturnLine.quantity), 0)).where(
-            SalesReturnLine.order_item_id == item.id,
-        ))).scalar_one()
+        returned = returned_by_item.get(item.id, 0)
         result.append({
             "order_item_id": item.id,
             "product_name": product_name,
@@ -207,10 +209,8 @@ async def return_eligibility(
 async def list_returns(
     order_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
-    if current_user.role == RoleEnum.CASHIER_ORDERS and order_id is None:
-        raise HTTPException(status_code=400, detail="order_id is required")
     query = select(SalesReturn).order_by(SalesReturn.created_at.desc())
     if order_id:
         query = query.where(SalesReturn.order_id == order_id)
@@ -227,7 +227,7 @@ async def list_returns(
 async def return_receipt(
     return_id: UUID,
     db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     record = (await db.execute(select(SalesReturn).where(SalesReturn.id == return_id))).scalar_one_or_none()
     if record is None:
@@ -289,7 +289,7 @@ async def return_receipt(
 async def preview_return(
     payload: SalesReturnCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_pos_orders_access),
+    user: User = Depends(require_admin),
 ):
     try:
         return await ReturnService.preview(db, payload, user.id)
@@ -303,7 +303,7 @@ async def preview_return(
 async def create_return(
     payload: SalesReturnCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_pos_orders_access),
+    user: User = Depends(require_admin),
 ):
     try:
         return await ReturnService.process(db, payload, user.id)

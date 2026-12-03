@@ -1,6 +1,6 @@
 from typing import List, Optional
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -27,6 +27,39 @@ from services.order_service import OrderService
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
 
+def _invoice_after_return(order: dict, returned_total: Decimal, net_total: Decimal) -> dict:
+    cent = Decimal("0.01")
+    original_subtotal = sum((Decimal(str(item["total_price"])) for item in order["items"]), Decimal("0"))
+    original_discount = Decimal(str(order["discount_amount"]))
+    discount_factor = (original_subtotal - min(original_discount, original_subtotal)) / original_subtotal if original_subtotal else Decimal("0")
+    subtotal = Decimal("0")
+    tax = Decimal("0")
+    for item in order["items"]:
+        quantity = Decimal(str(item["quantity_requested"])) - Decimal(str(item["returned_quantity"]))
+        if quantity <= 0:
+            continue
+        subtotal += (quantity * Decimal(str(item["unit_price"]))).quantize(cent, rounding=ROUND_HALF_UP)
+        sold_net = (Decimal(str(item["total_price"])) * discount_factor).quantize(cent, rounding=ROUND_HALF_UP)
+        remaining_net = max(Decimal("0"), sold_net - Decimal(str(item["returned_amount"])))
+        rate = Decimal(str(item["tax_rate"] or 0))
+        tax += remaining_net * rate / (Decimal("100") + rate)
+
+    # Shipping and the wallet fee stay on the sale. Returns reduce merchandise only.
+    discount = subtotal - original_subtotal + original_discount + returned_total
+    received = remaining = None
+    if order["payment_method"] == "Deferred Payment":
+        if order["deferred_remaining"] is not None:
+            remaining = Decimal(str(order["deferred_remaining"]))
+            received = max(Decimal("0"), net_total - remaining)
+    elif Decimal(str(order["amount_received"])) >= Decimal(str(order["total_amount"])):
+        received, remaining = net_total, Decimal("0")
+    return {
+        "subtotal": subtotal, "discount_amount": max(Decimal("0"), discount),
+        "tax_amount": tax.quantize(cent, rounding=ROUND_HALF_UP),
+        "amount_received": received, "remaining_amount": remaining,
+    }
+
+
 @router.get("/invoices")
 async def list_invoices(
     search: str = Query("", max_length=80),
@@ -38,7 +71,7 @@ async def list_invoices(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="تاريخ البداية بعد تاريخ النهاية")
@@ -70,8 +103,6 @@ async def list_invoices(
         .outerjoin(Customer, Customer.id == Order.customer_id)
         .where(Order.status.in_(invoice_statuses))
     )
-    if _user.role != RoleEnum.ADMIN:
-        query = query.where(or_(Order.user_id == _user.id, Order.cashier_collected_by_id == _user.id))
     term = search.strip()
     if term:
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -143,7 +174,7 @@ async def list_invoices(
 async def collect_order_by_scan(
     payload: OrderScanCollectCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_pos_orders_access),
+    current_user: User = Depends(require_admin),
 ):
     raw_query = payload.query.strip()
     if not raw_query:
@@ -492,6 +523,15 @@ async def get_order_quotation(
         order["amount_received"] = Decimal(str(correction.proposed_quote["collected"]))
         order["received_method"] = (correction.proposal.get("received_method") if order["payment_method"] == "Deferred Payment"
                                     else order["payment_method"])
+    if order["status"] == OrderStatusEnum.RETURNED.value:
+        replacement = select(Order.id).join(SaleCorrection, SaleCorrection.corrected_order_id == Order.id).where(
+            SaleCorrection.order_id == order_id, SaleCorrection.status == "APPLIED",
+        )
+        if current_user.role != RoleEnum.ADMIN:
+            replacement = replacement.where(or_(
+                Order.user_id == current_user.id, Order.cashier_collected_by_id == current_user.id,
+            ))
+        order["corrected_invoice_id"] = (await db.execute(replacement.limit(1))).scalar_one_or_none()
     product_ids = {item["product_id"] for item in order["items"]}
     names = dict((await db.execute(select(Product.id, Product.name_ar).where(Product.id.in_(product_ids)))).all()) if product_ids else {}
     unit_ids = {item["unit_id"] for item in order["items"]}
@@ -513,5 +553,8 @@ async def get_order_quotation(
         item["returned_amount"] = float(returned_amt)
     returned_total = sum((returned_amt for _, returned_amt in returned_map.values()), Decimal("0"))
     order["returned_total"] = float(returned_total)
-    order["net_total"] = float(max(Decimal("0"), Decimal(str(order["total_amount"])) - returned_total))
+    net_total = max(Decimal("0"), Decimal(str(order["total_amount"])) - returned_total)
+    order["net_total"] = float(net_total)
+    if any(item["returned_quantity"] > 0 for item in order["items"]):
+        order["after_return"] = _invoice_after_return(order, returned_total, net_total)
     return order

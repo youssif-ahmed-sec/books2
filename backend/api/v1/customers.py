@@ -219,7 +219,7 @@ async def collect_customer_payment(
     customer_id: UUID,
     payment_in: CustomerPaymentCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_pos_orders_access),
+    current_user: User = Depends(require_admin),
 ):
     fingerprint = hashlib.sha256(json.dumps({
         "customer_id": str(customer_id), "user_id": str(current_user.id),
@@ -296,12 +296,10 @@ async def collect_customer_payment(
 async def customer_payment_history(
     customer_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
-    query = select(Payment).where(Payment.customer_id == customer_id)
-    if current_user.role != RoleEnum.ADMIN:
-        query = query.where(Payment.kind == "COLLECTION")
-    return (await db.execute(query.order_by(Payment.created_at.desc()))).scalars().all()
+    query = select(Payment).where(Payment.customer_id == customer_id).order_by(Payment.created_at.desc())
+    return (await db.execute(query)).scalars().all()
 
 
 @router.get("/{customer_id}/interactions", response_model=List[InteractionResponse])

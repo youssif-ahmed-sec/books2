@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.dependencies import require_admin, require_pos_orders_access
 from database import get_db
-from models.order import Order
+from models.inventory import InventoryTransaction, TransactionTypeEnum
+from models.order import Order, OrderStatusEnum
 from models.product import Product, ProductUnit
 from models.customer import Customer
 from models.sale_correction import SaleCorrection
@@ -164,6 +165,26 @@ async def customer_by_phone(phone: str = Query(pattern=r"^[0-9]{11}$"), db: Asyn
         raise _error(exc) from exc
     return {"customer": {"id": str(customer.id), "name": customer.name, "phone": customer.phone,
                          "address": customer.address, "addresses": customer.addresses or []} if customer else None}
+
+
+@router.get("/source/{order_id}")
+async def correction_source(
+    order_id: UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access),
+):
+    sale = select(Order.id).where(Order.id == order_id, Order.status.in_((
+        OrderStatusEnum.DELIVERED.value, OrderStatusEnum.CLOSED.value, OrderStatusEnum.EXCHANGE.value,
+    )))
+    if user.role != RoleEnum.ADMIN:
+        sale = sale.where(Order.user_id == user.id)
+    if (await db.execute(sale)).scalar_one_or_none() is None:
+        raise HTTPException(404, "الفاتورة غير متاحة للتعديل.")
+    warehouses = (await db.execute(select(InventoryTransaction.warehouse_id).where(
+        InventoryTransaction.reference_document == str(order_id),
+        InventoryTransaction.transaction_type == TransactionTypeEnum.ISSUING,
+    ).distinct().limit(2))).scalars().all()
+    if len(warehouses) != 1:
+        raise HTTPException(409, "مخزن البيع يحتاج مراجعة يدوية.")
+    return {"warehouse_id": warehouses[0]}
 
 
 @router.post("", status_code=201)

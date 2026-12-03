@@ -202,6 +202,7 @@ class OrderService:
             "shipping_cost":   float(order.shipping_cost),
             "expected_collection_method": order.expected_collection_method,
             "next_due_date": order.next_due_date,
+            "deferred_remaining": order.deferred_remaining,
             "payment_method":  order.payment_method,
             "notes":           order.notes,
             "created_at":      order.created_at,

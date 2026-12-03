@@ -10,8 +10,8 @@ import { useConfirmAction } from "@/components/ConfirmationProvider";
 import { getUserRole } from "@/utils/auth";
 import { useHydrated } from "@/lib/useHydrated";
 
-type SaleItem = { id: string; product_id: string; unit_id: string; product_name: string; unit_name: string; quantity_requested: number; price_level: string; unit_price: number };
-type Sale = { id: string; public_number: number; customer_id: string | null; customer_name?: string | null; customer_phone?: string | null; customer_address?: string | null; status: string; source: string; payment_method: string; shipping_cost: number; discount_amount: number; discount_percent: number | null; wallet_fee_amount: number; notes: string | null; total_amount: number; amount_received?: number; received_method?: string | null; expected_collection_method?: string | null; next_due_date?: string | null; items: SaleItem[] };
+type SaleItem = { id: string; product_id: string; unit_id: string; product_name: string; unit_name: string; quantity_requested: number; returned_quantity?: number; price_level: string; unit_price: number };
+type Sale = { id: string; public_number: number; customer_id: string | null; customer_name?: string | null; customer_phone?: string | null; customer_address?: string | null; status: string; source: string; payment_method: string; shipping_cost: number; discount_amount: number; discount_percent: number | null; wallet_fee_amount: number; notes: string | null; total_amount: number; after_return?: { discount_amount: number } | null; amount_received?: number; received_method?: string | null; expected_collection_method?: string | null; next_due_date?: string | null; items: SaleItem[] };
 type Unit = { id: string; unit_name: string; prices: { price_level: string; price: number }[] };
 type Product = { id: string; name_ar: string; sku: string; is_bundle: boolean; current_stock: number; units: Unit[] };
 type Line = { key: string; original_item_id?: string; product_id: string; unit_id: string; name: string; unit_name: string; price_level: string; quantity: string; unit_price: number };
@@ -64,27 +64,22 @@ export default function SaleCorrectionEditor({ invoiceId, onClose, onSubmitted }
   useEffect(() => {
     let active = true;
     Promise.all([fetchApi(`/orders/${encodeURIComponent(invoiceId)}/quotation`),
-      fetchApi(`/returns/eligibility/${encodeURIComponent(invoiceId)}`), fetchApi("/inventory/warehouses")])
-      .then(async ([invoice, eligibility, stores]: [Sale, { warehouse_id: string; items: { order_item_id: string; remaining_quantity: number }[] }, Warehouse[]]) => {
+      fetchApi(`/sale-corrections/source/${encodeURIComponent(invoiceId)}`), fetchApi("/inventory/warehouses")])
+      .then(([invoice, source, stores]: [Sale, { warehouse_id: string }, Warehouse[]]) => {
         if (!active) return;
-        const remaining = new Map(eligibility.items.map(item => [item.order_item_id, Number(item.remaining_quantity)]));
-        if (invoice.items.some(item => !remaining.has(item.id))) throw new Error("تعذر تحديد الكميات المتبقية؛ راجع الفاتورة يدويًا.");
-        const hasPreviousReturn = invoice.items.some(item => (remaining.get(item.id) || 0) < Number(item.quantity_requested));
-        let remainingDiscount = Number(invoice.discount_amount || 0);
-        if (hasPreviousReturn && eligibility.items.some(item => Number(item.remaining_quantity) > 0)) {
-          const preview = await fetchApi("/returns/preview", { method: "POST", body: JSON.stringify({
-            request_id: crypto.randomUUID(), order_id: invoice.id, warehouse_id: eligibility.warehouse_id, kind: "REFUND",
-            lines: eligibility.items.filter(item => Number(item.remaining_quantity) > 0).map(item => ({ order_item_id: item.order_item_id, quantity: item.remaining_quantity })),
-          }) }) as { returned_value: number | string };
-          const subtotal = invoice.items.reduce((sum, item) => sum + (remaining.get(item.id) || 0) * Number(item.unit_price), 0);
-          remainingDiscount = Math.max(0, Math.round((subtotal - Number(preview.returned_value)) * 100) / 100);
+        const remaining = invoice.items.map(item => ({
+          ...item,
+          quantity: Math.round((Number(item.quantity_requested) - Number(item.returned_quantity || 0)) * 100) / 100,
+        })).filter(item => item.quantity > 0);
+        const hasPreviousReturn = invoice.items.some(item => Number(item.returned_quantity) > 0);
+        if (!remaining.length || (hasPreviousReturn && !invoice.after_return)) {
+          throw new Error("تعذر تحديد الكميات أو القيم المتبقية؛ راجع الفاتورة يدويًا.");
         }
-        if (!active) return;
-        setSale(invoice); setWarehouse(eligibility.warehouse_id); setWarehouses(stores);
-        setLines(invoice.items.filter(item => (remaining.get(item.id) || 0) > 0).map(item => ({ key: item.id, original_item_id: item.id, product_id: item.product_id,
+        setSale(invoice); setWarehouse(source.warehouse_id); setWarehouses(stores);
+        setLines(remaining.map(item => ({ key: item.id, original_item_id: item.id, product_id: item.product_id,
           unit_id: item.unit_id, name: item.product_name, unit_name: item.unit_name, price_level: item.price_level,
-          quantity: String(remaining.get(item.id)), unit_price: Number(item.unit_price) })));
-        setPayment(invoice.payment_method); setDiscount(String(remainingDiscount));
+          quantity: String(item.quantity), unit_price: Number(item.unit_price) })));
+        setPayment(invoice.payment_method); setDiscount(String(invoice.after_return?.discount_amount ?? invoice.discount_amount));
         setReceived(invoice.payment_method === "Deferred Payment" ? String(invoice.amount_received || 0) : "0");
         setReceivedMethod(invoice.received_method || "Cash"); setCollectionMethod(invoice.expected_collection_method || "Cash"); setDueDate(invoice.next_due_date || "");
         setDiscountPercent(hasPreviousReturn ? null : invoice.discount_percent); setShipping(String(invoice.shipping_cost || 0));

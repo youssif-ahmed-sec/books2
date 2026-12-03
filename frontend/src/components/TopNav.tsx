@@ -13,7 +13,7 @@ import { useTopNavSearchSlot } from "@/lib/topNavSearchPortal";
 import { useBadgeCounts } from "@/lib/badgeCounts";
 import { emptyBarcodeScanCapture, englishBarcodeFromScan, recordBarcodeScanKey } from "@/lib/barcodeScanner";
 
-interface TopNavProps { title: string }
+interface TopNavProps { title: string; allowSectionSearch?: boolean }
 interface CurrentUser { email: string | null; username?: string | null; full_name?: string | null; role: string }
 
 const roleLabels: Record<string, string> = {
@@ -37,8 +37,8 @@ const managementTabs = [
 const salesTabs = [
   { href: "/pos", icon: "point_of_sale", label: "نقطة البيع", roles: ["ADMIN", "CASHIER_ORDERS"] },
   { href: "/cash-register", icon: "payments", label: "الصندوق", roles: ["ADMIN"] },
-  { href: "/orders", icon: "receipt_long", label: "الفواتير", roles: ["ADMIN", "CASHIER_ORDERS"] },
-  { href: "/returns", icon: "assignment_return", label: "المرتجعات", roles: ["ADMIN", "CASHIER_ORDERS"] },
+  { href: "/orders", icon: "receipt_long", label: "الفواتير", roles: ["ADMIN"] },
+  { href: "/returns", icon: "assignment_return", label: "المرتجعات", roles: ["ADMIN"] },
 ];
 
 const inventoryTabs = [
@@ -57,10 +57,10 @@ function revealResult(id: string) {
   }, 150);
 }
 
-export default function TopNav({ title }: TopNavProps) {
+export default function TopNav({ title, allowSectionSearch = true }: TopNavProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchLabel = sectionSearchLabel(pathname);
+  const searchLabel = allowSectionSearch ? sectionSearchLabel(pathname) : null;
   const { setSlot, active: customSearch, overlay: overlaySearch } = useTopNavSearchSlot();
   const [user, setUser] = useState<CurrentUser | null>(() => cachedCurrentUser());
   const [query, setQuery] = useState("");

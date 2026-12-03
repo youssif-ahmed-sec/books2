@@ -250,18 +250,19 @@ async def test_employee_edit_resubmit_and_delete_counts_and_permissions():
 
 
 @pytest.mark.asyncio
-async def test_cashier_collection_endpoints_allow_cashier_and_deny_inventory_controller():
+async def test_collection_invoices_and_returns_endpoints_are_admin_only():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
-    cashier_id, ctrl_id, customer_id, order_id = uuid4(), uuid4(), uuid4(), uuid4()
+    admin_id, cashier_id, ctrl_id, customer_id, order_id = uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    admin = User(id=admin_id, username="admin_col", full_name="Admin", role=RoleEnum.ADMIN, is_active=True, is_deleted=False)
     cashier = User(id=cashier_id, username="cashier_col", full_name="Cashier", role=RoleEnum.CASHIER_ORDERS, is_active=True, is_deleted=False)
     controller = User(id=ctrl_id, username="ctrl_col", full_name="Controller", role=RoleEnum.INVENTORY_CONTROLLER, is_active=True, is_deleted=False)
 
     async with factory() as db:
-        db.add_all([cashier, controller])
+        db.add_all([admin, cashier, controller])
         db.add(Customer(id=customer_id, name="عميل آجل", phone="01012345678", balance=Decimal("100"), credit_limit=Decimal("500"), is_active=True, is_deleted=False))
         db.add(Order(id=order_id, public_number=701, customer_id=customer_id, user_id=cashier_id,
                      status=OrderStatusEnum.DELIVERED.value, total_amount=Decimal("50"),
@@ -281,23 +282,34 @@ async def test_cashier_collection_endpoints_allow_cashier_and_deny_inventory_con
     app.dependency_overrides[get_current_user] = override_user
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for denied_user in (cashier, controller):
+                active_user = denied_user
+                assert (await client.post("/api/v1/orders/collect-scan", json={"request_id": str(uuid4()), "query": "701"})).status_code == 403
+                assert (await client.get("/api/v1/orders/invoices")).status_code == 403
+                assert (await client.get(f"/api/v1/customers/{customer_id}/dues")).status_code == 403
+                assert (await client.post(f"/api/v1/customers/{customer_id}/payments", json={"request_id": str(uuid4()), "amount": 10, "method": "Instapay"})).status_code == 403
+                assert (await client.get(f"/api/v1/customers/{customer_id}/payments")).status_code == 403
+                assert (await client.get("/api/v1/returns/search")).status_code == 403
+                assert (await client.post("/api/v1/returns", json={
+                    "request_id": str(uuid4()), "order_id": str(order_id), "warehouse_id": str(uuid4()),
+                    "kind": "REFUND", "settlement_confirmed": True,
+                    "lines": [{"order_item_id": str(uuid4()), "quantity": 1}],
+                    "expected_refund_amount": 0, "expected_charge_amount": 0,
+                })).status_code == 403
+
+            active_user = admin
             scan_res = await client.post("/api/v1/orders/collect-scan", json={"request_id": str(uuid4()), "query": "701"})
             assert scan_res.status_code == 201
             assert scan_res.json()["already_collected"] is False
-
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 200
             dues_res = await client.get(f"/api/v1/customers/{customer_id}/dues")
-            assert dues_res.status_code == 200
-            assert dues_res.json()["balance"] == 100.0
-
+            assert dues_res.status_code == 200 and dues_res.json()["balance"] == 100.0
             pay_res = await client.post(
                 f"/api/v1/customers/{customer_id}/payments",
                 json={"request_id": str(uuid4()), "amount": 40, "method": "Instapay"},
             )
             assert pay_res.status_code == 201
-
-            active_user = controller
-            assert (await client.post("/api/v1/orders/collect-scan", json={"request_id": str(uuid4()), "query": "701"})).status_code == 403
-            assert (await client.post(f"/api/v1/customers/{customer_id}/payments", json={"request_id": str(uuid4()), "amount": 10, "method": "Instapay"})).status_code == 403
+            assert (await client.get("/api/v1/returns/search")).status_code == 200
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)

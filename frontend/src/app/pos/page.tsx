@@ -9,7 +9,7 @@ import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { openWhatsApp } from "@/lib/whatsapp";
 import { fetchApi } from "@/lib/api";
 import { ReceiptPrint } from "@/components/pos/ReceiptPrint";
-import { sendLocalPrint } from "@/lib/localPrint";
+import { printOrderInvoice, sendLocalPrint } from "@/lib/localPrint";
 import { errorMessage } from "@/lib/errors";
 import { posCheckoutError } from "@/lib/posCheckoutErrors";
 import { salesRoles } from "@/lib/routeRoles";
@@ -292,7 +292,6 @@ export default function POSPage() {
   const checkoutRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const latestPrintOrder = useRef<string | null>(null);
   const [lastOrder, setLastOrder] = useState<PrintedOrder | null>(null);
-  const [lastPrintJob, setLastPrintJob] = useState<Record<string, unknown> | null>(null);
   const [lastWhatsAppPhone, setLastWhatsAppPhone] = useState("");
   const [receiptItems, setReceiptItems] = useState<CartItem[]>([]);
   const [printStatus, setPrintStatus] = useState("");
@@ -531,11 +530,11 @@ export default function POSPage() {
   };
 
   const reprintReceipt = async () => {
-    if (!lastPrintJob || isSendingReceipt) return;
+    if (!lastOrder || isSendingReceipt) return;
     setIsSendingReceipt(true);
     setPrintStatus("جاري إرسال الفاتورة لتطبيق الطباعة المحلي...");
     try {
-      await sendLocalPrint(lastPrintJob, "customer");
+      await printOrderInvoice(lastOrder.id);
       setPrintStatus("أُرسلت الفاتورة لتطبيق الطباعة. راجع الطباعة الفعلية.");
     } catch (cause) {
       setPrintStatus(errorMessage(cause, "تعذر إرسال الفاتورة لتطبيق الطباعة المحلي."));
@@ -1097,7 +1096,6 @@ export default function POSPage() {
         name: item.nameAr || "صنف غير معروف", unit: item.unitName,
         price_level: serverItemFor(item)?.price_level ?? item.priceLevel })),
     };
-    setLastPrintJob(receiptJob);
     setLastWhatsAppPhone(customers.find(customer => customer.id === sold.selectedCustomer)?.whatsapp_number || customers.find(customer => customer.id === sold.selectedCustomer)?.phone || sold.customerPhone || "");
     setCart([]); cartRef.current = []; checkoutRequest.current = null;
     if (draftOwner.current) {
@@ -1258,11 +1256,13 @@ export default function POSPage() {
 
 
       <main className="app-main flex min-w-0 flex-col gap-5" inert={Boolean(pendingCheckout)}>
+        {userRole === "CASHIER_ORDERS" && <Link className="app-secondary-button self-start" href="/orders?corrections=1&cancellations=1">طلبات الفواتير</Link>}
         {lastOrder && <div role="status" className="app-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-primary/30 p-4">
           <div><strong className="text-primary">تم البيع · {lastOrder.totalAmount.toFixed(2)} ج.م</strong>
             <p className="app-muted text-sm">فاتورة {lastOrder.publicNumber} · {printStatus}</p></div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="app-secondary-button" onClick={() => setReceiptOpen(true)}>عرض الفاتورة</button>
+            {userRole === "CASHIER_ORDERS" && <Link className="app-secondary-button" href={`/orders?invoice_id=${encodeURIComponent(lastOrder.id)}`}>إدارة الفاتورة</Link>}
             <button type="button" className="app-secondary-button flex items-center gap-2" onClick={() => {
               const methodNames: Record<string, string> = { Cash: "نقدي", Instapay: "إنستا باي", Wallet: "محفظة إلكترونية", Credit: "آجل", "آجل": "آجل" };
               const dateStr = lastOrder.createdAt
@@ -1306,7 +1306,7 @@ export default function POSPage() {
               ].filter((line, index, arr) => line !== "" || (index > 0 && arr[index - 1] !== "")).join("\n");
               if (!openWhatsApp(lastWhatsAppPhone, message)) notifyError("رقم العميل غير متاح أو غير صالح للواتساب");
             }}><WhatsAppIcon /> إرسال الفاتورة عبر واتساب</button>
-            <button type="button" className="app-secondary-button" onClick={reprintReceipt} disabled={!lastPrintJob || isSendingReceipt}>
+            <button type="button" className="app-secondary-button" onClick={reprintReceipt} disabled={isSendingReceipt}>
               {isSendingReceipt ? "جارٍ الإرسال..." : "إعادة إرسال للطابعة"}</button>
             <button type="button" className="app-primary-button" onClick={() => searchInput.current?.focus()}>بيع جديد</button>
           </div>
@@ -1912,7 +1912,7 @@ export default function POSPage() {
               <ReceiptPrint order={lastOrder} items={receiptItems} />
             </div>
             <p className="mt-3 text-sm app-muted">{printStatus}</p>
-            <button type="button" onClick={reprintReceipt} disabled={!lastPrintJob || isSendingReceipt} className="mt-3 rounded-xl bg-primary px-5 py-3 font-bold text-white disabled:opacity-50">{isSendingReceipt ? "جارٍ الإرسال..." : "إعادة إرسال للطابعة"}</button>
+            <button type="button" onClick={reprintReceipt} disabled={isSendingReceipt} className="mt-3 rounded-xl bg-primary px-5 py-3 font-bold text-white disabled:opacity-50">{isSendingReceipt ? "جارٍ الإرسال..." : "إعادة إرسال للطابعة"}</button>
           </div>
         </div>,
         document.body

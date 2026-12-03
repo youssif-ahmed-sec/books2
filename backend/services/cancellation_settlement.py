@@ -17,6 +17,7 @@ from models.inventory import InventoryTransaction, TransactionTypeEnum
 from models.order import CustomerDebtAllocation, Order, OrderItem, OrderStatusEnum
 from models.returns import SalesReturn, SalesReturnLine
 from models.sale_correction import SaleCorrection
+from models.user import RoleEnum, User
 from schemas.returns import SalesReturnCreate
 from services.return_service import ReturnService
 from services.cash_register_service import resolve_cash_shift_id
@@ -84,12 +85,17 @@ async def _verified_correction_parent(db: AsyncSession, order: Order) -> SaleCor
                   for p in actual_payments]
         if Counter(actual) != Counter(expected) or any(p.user_id != parent.requested_by for p in actual_payments):
             raise ValueError
-        for payment in actual_payments:
-            if payment.method == "Cash":
-                shift = (await db.execute(select(CashShift).where(CashShift.id == payment.shift_id))).scalar_one_or_none()
-                if shift is None or shift.user_id != parent.requested_by:
-                    raise ValueError
-            elif payment.shift_id is not None:
+        cash_shift_ids = {payment.shift_id for payment in actual_payments if payment.method == "Cash"}
+        if None in cash_shift_ids or any(payment.shift_id is not None for payment in actual_payments if payment.method != "Cash"):
+            raise ValueError
+        if cash_shift_ids:
+            shifts = (await db.execute(select(CashShift.user_id, User.role).join(
+                User, User.id == CashShift.user_id,
+            ).where(CashShift.id.in_(cash_shift_ids)))).all()
+            # The payment records the cashier. The drawer can belong to that cashier or a manager.
+            if len(shifts) != len(cash_shift_ids) or any(
+                owner_id != parent.requested_by and role != RoleEnum.ADMIN for owner_id, role in shifts
+            ):
                 raise ValueError
     except (KeyError, TypeError, ArithmeticError, ValueError) as exc:
         raise ValueError("The corrected invoice history needs manual reconciliation.") from exc

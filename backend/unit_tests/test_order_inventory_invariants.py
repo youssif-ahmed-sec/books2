@@ -1045,15 +1045,17 @@ async def test_correction_request_preserves_evidence_is_private_and_excludes_can
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("new_method", ["Cash", "Credit Card", "Wallet"])
-async def test_prepaid_correction_atomically_replaces_sale_and_settles_difference(database, new_method, monkeypatch):
+@pytest.mark.parametrize("shared_admin_shift", [False, True])
+async def test_prepaid_correction_atomically_replaces_sale_and_settles_difference(database, new_method, shared_admin_shift, monkeypatch):
     cashier_id, admin_id, warehouse_id, product_id, unit_id = [uuid4() for _ in range(5)]
+    shift_owner_id = admin_id if shared_admin_shift else cashier_id
     async with database() as db:
         cashier = User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS, is_active=True, is_deleted=False)
         admin = User(id=admin_id, role=RoleEnum.ADMIN, is_active=True, is_deleted=False)
         db.add_all([cashier, admin, Warehouse(id=warehouse_id, name="Correction"),
                     Product(id=product_id, sku="EXEC-CORRECTION", name_en="Item", name_ar="صنف", base_unit="Piece", cost=10)])
         await db.flush()
-        db.add_all([CashShift(user_id=cashier_id, opening_cash=0, status="OPEN"),
+        db.add_all([CashShift(user_id=shift_owner_id, opening_cash=0, status="OPEN"),
                     ProductUnit(id=unit_id, product_id=product_id, unit_name="Piece", conversion_factor=1),
                     InventoryBalance(product_id=product_id, warehouse_id=warehouse_id, current_stock=10),
                     ProductPrice(product_id=product_id, unit_id=unit_id, price_level="Retail", price=30)])
@@ -1122,7 +1124,8 @@ async def test_prepaid_correction_atomically_replaces_sale_and_settles_differenc
         assert corrected_invoice["received_method"] == new_method
         payments = (await db.execute(select(Payment))).scalars().all()
         assert len(payments) == (2 if new_method == "Cash" else 3)
-        cash = (await db.execute(select(CashShift).where(CashShift.user_id == cashier_id, CashShift.status == "OPEN"))).scalar_one()
+        cash = (await db.execute(select(CashShift).where(CashShift.user_id == shift_owner_id, CashShift.status == "OPEN"))).scalar_one()
+        assert {payment.shift_id for payment in payments if payment.method == "Cash"} == {cash.id}
         assert await expected_cash(db, cash) == (100 if new_method == "Cash" else 0)
         admin = (await db.execute(select(User).where(User.id == admin_id))).scalar_one()
         cancellation_id = uuid4()
@@ -1170,7 +1173,14 @@ async def test_correction_api_roles_approval_preview_and_settlement_journey(data
             actor["id"] = other_id
             assert (await client.post("/api/v1/sale-corrections", json=body)).status_code == 404
             assert (await client.post("/api/v1/sale-corrections/quote", json=body)).status_code == 404
+            source_url = f"/api/v1/sale-corrections/source/{sale['id']}"
+            assert (await client.get(source_url)).status_code == 404
             actor["id"] = cashier_id
+            source = await client.get(source_url)
+            assert source.status_code == 200
+            assert source.json() == {"warehouse_id": str(warehouse_id)}
+            assert (await client.get(f"/api/v1/returns/eligibility/{sale['id']}")).status_code == 403
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 403
             draft = await client.post("/api/v1/sale-corrections/quote", json=body)
             assert draft.status_code == 200 and Decimal(draft.json()["quote"]["total"]) == 60
             body["proposal"]["expected_total"] = draft.json()["quote"]["total"]
@@ -1212,12 +1222,22 @@ async def test_correction_api_roles_approval_preview_and_settlement_journey(data
             corrected_id = applied.json()["corrected_order_id"]
             invoice = await client.get(f"/api/v1/orders/{corrected_id}/quotation")
             assert invoice.status_code == 200 and invoice.json()["amount_received"] == 60
+            original = await client.get(f"/api/v1/orders/{sale['id']}/quotation")
+            assert original.status_code == 200
+            assert original.json()["corrected_invoice_id"] == corrected_id
+            assert invoice.json()["public_number"] != original.json()["public_number"]
+            assert invoice.json()["payment_method"] == "Credit Card"
+            actor["id"] = other_id
+            assert (await client.get(f"/api/v1/orders/{corrected_id}/quotation")).status_code == 404
+            actor["id"] = cashier_id
+            assert (await client.get("/api/v1/returns", params={"order_id": str(sale["id"])})).status_code == 403
+            assert (await client.get(f"/api/v1/returns/{request_id}/receipt")).status_code == 403
+            actor.update(id=admin_id, role=RoleEnum.ADMIN)
             history = await client.get("/api/v1/returns", params={"order_id": str(sale["id"])})
             assert history.status_code == 200 and history.json()[0]["is_correction"] is True
             receipt = await client.get(f"/api/v1/returns/{request_id}/receipt")
             assert receipt.status_code == 200 and receipt.json()["is_correction"] is True
             assert {entry["method"] for entry in receipt.json()["settlement_breakdown"]} == {"Cash", "Credit Card"}
-            actor.update(id=admin_id, role=RoleEnum.ADMIN)
             activity = await client.get(f"/api/v1/orders/{sale['id']}/activity")
             assert activity.status_code == 200 and any(item["kind"] == "correction" for item in activity.json()["events"])
         async with database() as db:
@@ -1861,22 +1881,26 @@ async def test_cashier_sees_actionable_orders_and_looks_up_only_exact_completed_
                 )
             }
             assert (await client.get("/api/v1/orders", params={"status": "Delivered"})).json() == []
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 403
             printed_number = str(order_ids[OrderStatusEnum.DELIVERED])[-12:]
+            assert (await client.get(f"/api/v1/returns/lookup/{printed_number}")).status_code == 403
+            assert (await client.get("/api/v1/returns")).status_code == 403
+
+            role["value"] = RoleEnum.ADMIN
+            assert len((await client.get("/api/v1/orders")).json()) == len(statuses)
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 200
             found = await client.get(f"/api/v1/returns/lookup/{printed_number}")
             assert found.status_code == 200, found.text
             assert found.json() == {"id": str(order_ids[OrderStatusEnum.DELIVERED]), "status": "Delivered"}
             assert (await client.get(f"/api/v1/returns/lookup/{order_ids[OrderStatusEnum.CLOSED]}")).status_code == 200
             assert (await client.get(f"/api/v1/returns/lookup/{str(order_ids[OrderStatusEnum.DRAFT])[-12:]}")).status_code == 404
             assert (await client.get("/api/v1/returns/lookup/invalid")).status_code == 404
-            assert (await client.get("/api/v1/returns")).status_code == 400
             own_history = await client.get("/api/v1/returns", params={"order_id": str(order_ids[OrderStatusEnum.DELIVERED])})
             assert own_history.status_code == 200 and [row["id"] for row in own_history.json()] == [str(return_id)]
-
-            role["value"] = RoleEnum.ADMIN
-            assert len((await client.get("/api/v1/orders")).json()) == len(statuses)
             assert len((await client.get("/api/v1/returns")).json()) == 1
             role["value"] = RoleEnum.INVENTORY_CONTROLLER
             assert (await client.get("/api/v1/orders")).status_code == 403
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 403
             assert (await client.get(f"/api/v1/returns/lookup/{printed_number}")).status_code == 403
     finally:
         app.dependency_overrides.pop(get_db, None)
@@ -1989,6 +2013,8 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
             item_id = sale.json()["items"][0]["id"]
             assert sale.json()["total_amount"] == 60
             assert (await client.get("/api/v1/orders")).json() == []
+            assert (await client.get(f"/api/v1/returns/lookup/{order_id[-12:]}")).status_code == 403
+            actor.update(id=admin_id, role=RoleEnum.ADMIN)
             found = await client.get(f"/api/v1/returns/lookup/{order_id[-12:]}")
             assert found.status_code == 200 and found.json()["id"] == order_id
             eligibility = await client.get(f"/api/v1/returns/eligibility/{order_id}")
@@ -2019,8 +2045,6 @@ async def test_cashier_pos_sale_exchange_refund_and_admin_shift_close_journey(da
             assert quote.status_code == 200 and quote.json()["refund_amount"] == "30.00"
             refunded = await client.post("/api/v1/returns", json=refund)
             assert refunded.status_code == 201, refunded.text
-
-            actor.update(id=admin_id, role=RoleEnum.ADMIN)
             assert (await client.get("/api/v1/cash-register/current")).json()["expected_cash"] == 140
             closed = await client.post("/api/v1/cash-register/close", json={"closing_cash": 135})
             assert closed.status_code == 200, closed.text
@@ -2522,14 +2546,16 @@ async def test_real_login_roles_inventory_receipt_and_cashier_checkout(database)
 
 
 @pytest.mark.asyncio
-async def test_partial_return_updates_invoice_quotation_and_list_net_totals(database):
+@pytest.mark.parametrize("discounted_wallet_sale", [False, True])
+async def test_partial_return_updates_invoice_quotation_and_list_net_totals(database, discounted_wallet_sale):
     admin_id, cashier_id, warehouse_id, product_id, unit_id = [uuid4() for _ in range(5)]
     async with database() as db:
         db.add_all([
             User(id=admin_id, role=RoleEnum.ADMIN),
             User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS),
             Warehouse(id=warehouse_id, name="Main"),
-            Product(id=product_id, sku="PART-RET", name_en="Item", name_ar="صنف مرتجع", base_unit="Piece"),
+            Product(id=product_id, sku="PART-RET", name_en="Item", name_ar="صنف مرتجع", base_unit="Piece",
+                    tax_rate=14 if discounted_wallet_sale else 0),
         ])
         await db.flush()
         db.add_all([
@@ -2544,8 +2570,9 @@ async def test_partial_return_updates_invoice_quotation_and_list_net_totals(data
         async with database() as db:
             yield db
 
+    actor = {"id": cashier_id, "role": RoleEnum.CASHIER_ORDERS}
     app.dependency_overrides[get_db] = isolated_db
-    app.dependency_overrides[get_current_user] = lambda: User(id=cashier_id, role=RoleEnum.CASHIER_ORDERS)
+    app.dependency_overrides[get_current_user] = lambda: User(id=actor["id"], role=actor["role"])
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             sale = await client.post("/api/v1/orders", json={
@@ -2556,29 +2583,51 @@ async def test_partial_return_updates_invoice_quotation_and_list_net_totals(data
             order_id = sale.json()["id"]
             item_id = sale.json()["items"][0]["id"]
 
-            ret = await client.post("/api/v1/returns", json={
+            ret_payload = {
                 "request_id": str(uuid4()), "order_id": order_id, "warehouse_id": str(warehouse_id),
                 "kind": "REFUND", "settlement_confirmed": True,
                 "lines": [{"order_item_id": item_id, "quantity": 1}],
                 "expected_refund_amount": 25, "expected_charge_amount": 0,
-            })
+            }
+            assert (await client.post("/api/v1/returns", json=ret_payload)).status_code == 403
+            assert (await client.get("/api/v1/orders/invoices")).status_code == 403
+
+            actor.update(id=admin_id, role=RoleEnum.ADMIN)
+            if discounted_wallet_sale:
+                discounted_sale = await client.post("/api/v1/orders", json={
+                    "request_id": str(uuid4()), "warehouse_id": str(warehouse_id),
+                    "discount_amount": 20, "payment_method": "Wallet",
+                    "items": [{"product_id": str(product_id), "unit_id": str(unit_id), "quantity": 4}],
+                })
+                assert discounted_sale.status_code == 201, discounted_sale.text
+                order_id = discounted_sale.json()["id"]
+                ret_payload.update(order_id=order_id, expected_refund_amount=20, lines=[{
+                    "order_item_id": discounted_sale.json()["items"][0]["id"], "quantity": 1,
+                }])
+            ret = await client.post("/api/v1/returns", json=ret_payload)
             assert ret.status_code == 201, ret.text
 
             quotation = await client.get(f"/api/v1/orders/{order_id}/quotation")
             assert quotation.status_code == 200, quotation.text
             q_body = quotation.json()
-            assert q_body["total_amount"] == 100
-            assert q_body["returned_total"] == 25
-            assert q_body["net_total"] == 75
+            original_total, refund, net_total = (80.8, 20, 60.8) if discounted_wallet_sale else (100, 25, 75)
+            assert q_body["total_amount"] == original_total
+            assert q_body["returned_total"] == refund
+            assert q_body["net_total"] == net_total
             assert q_body["items"][0]["returned_quantity"] == 1
-            assert q_body["items"][0]["returned_amount"] == 25
+            assert q_body["items"][0]["returned_amount"] == refund
+            assert q_body["after_return"] == {
+                "subtotal": 75, "discount_amount": 15 if discounted_wallet_sale else 0,
+                "tax_amount": 7.37 if discounted_wallet_sale else 0,
+                "amount_received": net_total, "remaining_amount": 0,
+            }
 
             invoices = await client.get("/api/v1/orders/invoices")
             assert invoices.status_code == 200, invoices.text
             row = next(entry for entry in invoices.json() if entry["id"] == order_id)
-            assert row["total_amount"] == 100
-            assert row["returned_total"] == 25
-            assert row["net_total"] == 75
+            assert row["total_amount"] == original_total
+            assert row["returned_total"] == refund
+            assert row["net_total"] == net_total
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)

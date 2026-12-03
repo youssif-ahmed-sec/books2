@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.dependencies import require_admin, require_pos_orders_access
+from core.dependencies import require_admin
 from database import get_db
 from models.customer import Customer, CustomerInteraction
 from models.financial import Payment
@@ -118,7 +118,7 @@ async def merge_customers(
 @router.get("/{customer_id}/dues")
 async def customer_dues(
     customer_id: UUID, db: AsyncSession = Depends(get_db),
-    _user: User = Depends(require_pos_orders_access),
+    _user: User = Depends(require_admin),
 ):
     customer = _active_customer((await db.execute(select(Customer).where(Customer.id == customer_id))).scalar_one_or_none())
     orders = (await db.execute(select(Order).where(Order.customer_id == customer_id, Order.deferred_remaining > 0)

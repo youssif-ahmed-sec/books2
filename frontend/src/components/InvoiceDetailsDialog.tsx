@@ -19,6 +19,8 @@ type InvoiceDetail = {
   shipping_cost: number; wallet_fee_amount: number; amount_received: number;
   next_due_date?: string | null;
   returned_total?: number; net_total?: number;
+  corrected_invoice_id?: string | null;
+  after_return?: { subtotal: number } | null;
   items: { id: string; product_name: string; unit_name: string; quantity_requested: number; total_price: number; returned_quantity?: number; returned_amount?: number }[];
 };
 type InvoiceActivity = { remaining: number | null; events: { id: string; kind: string; at: string; amount: number; method: string; related_invoice: string | null }[] };
@@ -29,7 +31,7 @@ const money = (value: number) => `${Number(value).toLocaleString("ar-EG", { maxi
 const date = (value: string) => new Date(value).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" });
 const activityLabels: Record<string, string> = { sale: "دفعة بيع", collection: "تحصيل مديونية", refund: "رد مبلغ", return: "استرجاع", exchange: "استبدال", exchange_invoice: "فاتورة استبدال", correction: "تعديل الفاتورة", correction_invoice: "فاتورة مصححة" };
 
-export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellation, onEdit }: { invoiceId: string; onClose: () => void; onCancellation?: () => void; onEdit?: () => void }) {
+export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellation, onEdit, onOpenInvoice }: { invoiceId: string; onClose: () => void; onCancellation?: () => void; onEdit?: () => void; onOpenInvoice?: (id: string) => void }) {
   const hydrated = useHydrated();
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,6 +118,9 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
         {loading && <p role="status" className="app-muted">جارٍ تحميل الفاتورة...</p>}
         {loadError && <p role="alert" className="text-red-400">{loadError}</p>}
         {detail && <>
+          {detail.corrected_invoice_id && <p className="app-muted text-sm">
+            تم تصحيح الفاتورة. {onOpenInvoice && <button type="button" className="text-primary underline" onClick={() => onOpenInvoice(detail.corrected_invoice_id!)}>فتح الفاتورة المصححة</button>}
+          </p>}
           <dl className="grid grid-cols-2 gap-3">
             <div><dt className="app-muted">العميل</dt><dd className="mt-1 font-semibold">{detail.customer_name || "عميل نقدي"}</dd></div>
             <div><dt className="app-muted">التاريخ</dt><dd className="mt-1 font-semibold">{date(detail.created_at)}</dd></div>
@@ -133,7 +138,7 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
             {Number(detail.shipping_cost) > 0 && <div className="flex justify-between gap-3"><dt className="app-muted">رسوم التوصيل</dt><dd>{money(detail.shipping_cost)}</dd></div>}
             {Number(detail.wallet_fee_amount) > 0 && <div className="flex justify-between gap-3"><dt className="app-muted">رسوم المحفظة</dt><dd>{money(detail.wallet_fee_amount)}</dd></div>}
           </dl>}
-          {Number(detail.returned_total || 0) > 0 ? (
+          {detail.after_return || Number(detail.returned_total || 0) > 0 ? (
             <div className="space-y-2 border-b border-current/10 pb-4">
               <div className="flex justify-between text-sm"><span className="app-muted">الإجمالي الأصلي</span><span>{money(detail.total_amount)}</span></div>
               <div className="flex justify-between text-sm text-amber-300"><span>إجمالي المرتجع</span><span>−{money(Number(detail.returned_total || 0))}</span></div>
@@ -160,7 +165,7 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
           <p className="app-muted">{orderStatusLabels[detail.status] || detail.status}</p>
         </>}
       </div>
-      {detail && <footer className="flex flex-wrap gap-2 border-t border-current/10 p-5"><button type="button" className="app-primary-button flex-1" disabled={cancelling || printing} onClick={print}>{printing ? "جارٍ إرسال الفاتورة..." : "طباعة الفاتورة"}</button>{onEdit && <button type="button" className="app-secondary-button" disabled={cancelling || printing} onClick={onEdit}>تعديل الفاتورة</button>}<button type="button" className="app-secondary-button" disabled={cancelling || !role || !["ADMIN", "CASHIER_ORDERS"].includes(role)} onClick={() => void cancelSale()}>{cancelling ? "جارٍ الإرسال…" : role === "ADMIN" ? "إلغاء البيعة" : "طلب إلغاء البيعة"}</button></footer>}
+      {detail && <footer className="flex flex-wrap gap-2 border-t border-current/10 p-5"><button type="button" className="app-primary-button flex-1" disabled={cancelling || printing} onClick={print}>{printing ? "جارٍ إرسال الفاتورة..." : detail.corrected_invoice_id ? "طباعة الفاتورة المصححة" : detail.after_return && detail.status !== "Returned" ? "طباعة الفاتورة بعد المرتجع" : "طباعة الفاتورة"}</button>{onEdit && <button type="button" className="app-secondary-button" disabled={cancelling || printing || detail.status === "Returned"} onClick={onEdit}>تعديل الفاتورة</button>}<button type="button" className="app-secondary-button" disabled={cancelling || detail.status === "Returned" || !role || !["ADMIN", "CASHIER_ORDERS"].includes(role)} onClick={() => void cancelSale()}>{cancelling ? "جارٍ الإرسال…" : role === "ADMIN" ? "إلغاء البيعة" : "طلب إلغاء البيعة"}</button></footer>}
     </aside>
   </div>, document.body);
 }

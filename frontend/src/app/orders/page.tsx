@@ -8,7 +8,8 @@ import InvoiceDetailsDialog from "@/components/InvoiceDetailsDialog";
 import SaleCancellationRequests from "@/components/SaleCancellationRequests";
 import SaleCorrectionEditor from "@/components/SaleCorrectionEditor";
 import SaleCorrectionRequests from "@/components/SaleCorrectionRequests";
-import { decodeJwt, getUserRole } from "@/utils/auth";
+import { decodeJwt, type UserRole } from "@/utils/auth";
+import { getCurrentUser } from "@/lib/currentUser";
 import { DatePicker } from "@/components/DatePicker";
 import { ProductSelect } from "@/components/ProductSelect";
 import { orderStatusLabels } from "@/lib/orderLabels";
@@ -82,7 +83,7 @@ export default function OrdersPage() {
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [role, setRole] = useState<string | null>(null);
+  const [role, setRole] = useState<UserRole | null>(null);
   const [showCancellations, setShowCancellations] = useState(false);
   const [cancellationRevision, setCancellationRevision] = useState(0);
   const [showCorrections, setShowCorrections] = useState(false);
@@ -104,12 +105,16 @@ export default function OrdersPage() {
   useSectionSearchSelection(openInvoice);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setRole(getUserRole());
-      if (new URLSearchParams(window.location.search).has("cancellations")) setShowCancellations(true);
-      if (new URLSearchParams(window.location.search).has("corrections")) setShowCorrections(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    getCurrentUser().then(user => {
+      if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      const cashierRequests = user.role === "CASHIER_ORDERS" && !params.has("corrections") && !params.has("cancellations");
+      setRole(user.role);
+      setShowCancellations(cashierRequests || params.has("cancellations"));
+      setShowCorrections(cashierRequests || params.has("corrections"));
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -120,6 +125,7 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
+    if (role !== "ADMIN") return;
     let active = true;
     fetchApi(invoiceUrl(activeFilters, 0))
       .then((data: Invoice[]) => {
@@ -131,7 +137,7 @@ export default function OrdersPage() {
       .catch(cause => { if (active) setError(errorMessage(cause, "تعذر تحميل الفواتير")); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [activeFilters]);
+  }, [activeFilters, role]);
 
   function applyFilters() {
     if (draftFilters.dateFrom && draftFilters.dateTo && draftFilters.dateFrom > draftFilters.dateTo) {
@@ -246,8 +252,8 @@ export default function OrdersPage() {
 
     <main className="app-side-page mx-4 mb-8 mt-28 flex min-w-0 flex-1 flex-col gap-4 lg:ml-8 lg:mt-36">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="app-heading">الفواتير</h1>
-        <div className="flex flex-wrap gap-2"><button type="button" className="app-primary-button flex items-center gap-1.5"
+        <h1 className="app-heading">{role === "CASHIER_ORDERS" ? "طلبات الفواتير" : "الفواتير"}</h1>
+        <div className="flex flex-wrap gap-2">{role === "ADMIN" && <button type="button" className="app-primary-button flex items-center gap-1.5"
           onClick={() => {
             const pending = readPendingCollection();
             const separator = pending?.key.lastIndexOf(":") ?? -1;
@@ -256,7 +262,7 @@ export default function OrdersPage() {
             setCollectOpen(true);
           }}>
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">payments</span>
-          <span>تحصيل أموال</span></button><button type="button" className="app-secondary-button" aria-expanded={showCorrections}
+          <span>تحصيل أموال</span></button>}<button type="button" className="app-secondary-button" aria-expanded={showCorrections}
           onClick={() => setShowCorrections(value => !value)}>{showCorrections ? "إخفاء طلبات التعديل" : "طلبات تعديل الفواتير"}</button><button type="button" className="app-secondary-button" aria-expanded={showCancellations}
           onClick={() => setShowCancellations(value => !value)}>{showCancellations ? "إخفاء طلبات الإلغاء" : "طلبات إلغاء المبيعات"}</button></div>
       </header>
@@ -264,6 +270,7 @@ export default function OrdersPage() {
         onChanged={() => setActiveFilters(previous => ({ ...previous }))} />}
       {showCorrections && <SaleCorrectionRequests admin={role === "ADMIN"} revision={correctionRevision} onOpenInvoice={openInvoice}
         onChanged={() => setActiveFilters(previous => ({ ...previous }))} />}
+      {role === "ADMIN" && <>
       <form className="app-panel flex flex-col gap-3 p-4" onSubmit={event => { event.preventDefault(); applyFilters(); }} aria-label="تصفية الفواتير">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-36 flex-1 text-sm">
@@ -362,13 +369,14 @@ export default function OrdersPage() {
         {!loading && invoices.length === 0 && !error && <p className="p-8 text-center app-muted">{noFilters(activeFilters) ? "لا توجد فواتير بعد." : "لا توجد فواتير مطابقة."}</p>}
         {hasMore && <div className="border-t border-current/10 p-3 text-center"><button type="button" className="app-secondary-button" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "جارٍ التحميل..." : "تحميل المزيد"}</button></div>}
       </section>
+      </>}
     </main>
-    {selectedId && <InvoiceDetailsDialog key={selectedId} invoiceId={selectedId} onClose={() => setSelectedId(null)}
+    {selectedId && <InvoiceDetailsDialog key={selectedId} invoiceId={selectedId} onClose={() => setSelectedId(null)} onOpenInvoice={openInvoice}
       onEdit={() => { setEditingId(selectedId); setSelectedId(null); }}
       onCancellation={() => { setShowCancellations(true); setCancellationRevision(value => value + 1); setActiveFilters(previous => ({ ...previous })); }} />}
     {editingId && <SaleCorrectionEditor key={editingId} invoiceId={editingId} onClose={() => setEditingId(null)}
       onSubmitted={() => { setShowCorrections(true); setCorrectionRevision(value => value + 1); setActiveFilters(previous => ({ ...previous })); }} />}
-    {collectOpen && hydrated && createPortal(
+    {role === "ADMIN" && collectOpen && hydrated && createPortal(
       <div className="motion-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تحصيل أموال بالمسح">
         <div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl">
           <div className="flex items-center justify-between gap-3">

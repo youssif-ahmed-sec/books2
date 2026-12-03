@@ -24,6 +24,9 @@ interface OrderDocument {
   shipping_cost: number;
   tax_amount: number;
   payment_method: string;
+  corrected_invoice_id?: string | null;
+  net_total?: number;
+  after_return?: { subtotal: number; discount_amount: number; tax_amount: number; amount_received: number | null; remaining_amount: number | null } | null;
   items: Array<{ product_name: string; unit_name?: string; price_level: string; quantity_requested: number; unit_price: number; returned_quantity?: number }>;
 }
 
@@ -66,14 +69,30 @@ export async function sendLocalPrint(order: Record<string, unknown>, receiptType
 }
 
 export async function printOrderInvoice(orderId: string): Promise<void> {
-  const order = await fetchApi(`/orders/${encodeURIComponent(orderId)}/quotation`) as OrderDocument;
-  if (!["Delivered", "Closed", "Returned"].includes(order.status)) {
+  const loadOrder = async (id: string) => await fetchApi(`/orders/${encodeURIComponent(id)}/quotation`) as OrderDocument;
+  let order = await loadOrder(orderId);
+  const visited = new Set<string>();
+  while (order.corrected_invoice_id) {
+    visited.add(order.id);
+    if (visited.has(order.corrected_invoice_id)) throw new Error("تعذر تحديد الفاتورة المصححة.");
+    order = await loadOrder(order.corrected_invoice_id);
+  }
+  if (!["Delivered", "Closed", "Returned", "Exchange"].includes(order.status)) {
     throw new Error("الفاتورة متاحة بعد تسليم الطلب فقط.");
   }
   if (order.items.length && order.items.every(item => Number(item.returned_quantity || 0) >= Number(item.quantity_requested))) {
     throw new Error("تم استرجاع جميع أصناف الفاتورة بالكامل؛ اطبع إيصال الاسترجاع من قسم المرتجعات.");
   }
-  // Reprints use the original sale amounts. The return receipt records each later settlement.
+  const afterReturn = order.after_return;
+  const cart = order.items.map(item => ({
+    name: item.product_name,
+    unit: item.unit_name,
+    price_level: item.price_level,
+    qty: afterReturn
+      ? Math.round((Number(item.quantity_requested) - Number(item.returned_quantity || 0)) * 100) / 100
+      : item.quantity_requested,
+    price: item.unit_price,
+  })).filter(item => !afterReturn || item.qty > 0);
   await sendLocalPrint({
     id: order.id,
     order_number: order.public_number,
@@ -84,26 +103,20 @@ export async function printOrderInvoice(orderId: string): Promise<void> {
     employee_name: order.employee_name,
     operation_type: "sale",
     source: order.source,
-    subtotal: order.items.reduce((sum, item) => sum + Number(item.quantity_requested) * Number(item.unit_price), 0),
-    discount_amount: order.discount_amount,
-    discount_percent: order.discount_percent,
+    subtotal: afterReturn?.subtotal ?? cart.reduce((sum, item) => sum + Number(item.qty) * Number(item.price), 0),
+    discount_amount: afterReturn?.discount_amount ?? order.discount_amount,
+    discount_percent: afterReturn ? null : order.discount_percent,
     wallet_fee_amount: order.wallet_fee_amount,
     shipping_cost: order.shipping_cost,
-    tax_amount: order.tax_amount,
-    total_amount: order.total_amount,
-    payment_method: order.payment_method,
-    amount_received: order.amount_received,
+    tax_amount: afterReturn?.tax_amount ?? order.tax_amount,
+    total_amount: afterReturn ? order.net_total : order.total_amount,
+    payment_method: afterReturn && afterReturn.amount_received === null ? undefined : order.payment_method,
+    amount_received: afterReturn ? afterReturn.amount_received : order.amount_received,
     received_method: order.received_method,
     expected_collection_method: order.expected_collection_method,
     next_due_date: order.next_due_date,
-    remaining_amount: Math.max(0, Number(order.total_amount) - Number(order.amount_received || 0)),
-    cart: order.items.map(item => ({
-      name: item.product_name,
-      unit: item.unit_name,
-      price_level: item.price_level,
-      qty: item.quantity_requested,
-      price: item.unit_price,
-    })),
+    remaining_amount: afterReturn ? afterReturn.remaining_amount : Math.max(0, Number(order.total_amount) - Number(order.amount_received || 0)),
+    cart,
   }, "invoice");
 }
 
