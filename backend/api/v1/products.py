@@ -409,8 +409,9 @@ async def update_product(
         if not updated_product:
             raise HTTPException(status_code=404, detail="Product not found")
         return updated_product
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_product(

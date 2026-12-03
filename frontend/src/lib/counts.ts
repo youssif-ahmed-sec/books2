@@ -9,6 +9,7 @@ export type CountRecord = {
   product_name: string;
   sku: string;
   warehouse_id: string;
+  user_id?: string;
   counter: string;
   reviewer: string | null;
   expected_quantity: number;
@@ -40,5 +41,7 @@ export function countErrorMessage(error: unknown, fallback: string): string {
   if (message.includes("Reason is required")) return "اكتب سببًا لكل صنف فيه فرق جرد.";
   if (message.includes("inactive warehouse")) return "للمنتج رصيد في مخزن غير نشط؛ صحح المخزن قبل الجرد.";
   if (message.includes("not pending approval")) return "تم اتخاذ قرار لهذا الجرد بالفعل. حدّث القائمة.";
+  if (message.includes("Only pending or rejected counts")) return "يمكن تعديل أو حذف الجرد المعلق أو المرفوض فقط.";
+  if (message.includes("your own counts")) return "يمكنك تعديل أو حذف سجلات الجرد الخاصة بك فقط.";
   return message;
 }

@@ -178,6 +178,8 @@ class OrderResponse(BaseModel):
 class QuotationItemResponse(OrderItemResponse):
     product_name: str
     unit_name: str = ""
+    returned_quantity: float = 0
+    returned_amount: float = 0
 
 
 class QuotationResponse(OrderResponse):
@@ -187,4 +189,6 @@ class QuotationResponse(OrderResponse):
     employee_name: Optional[str] = None
     amount_received: float = 0
     received_method: Optional[str] = None
+    returned_total: float = 0
+    net_total: float = 0
     items: List[QuotationItemResponse]

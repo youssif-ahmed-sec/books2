@@ -19,7 +19,7 @@ from models.customer import Customer
 from models.sale_correction import SaleCorrection
 from models.user import AuditLog, RoleEnum, User
 from services.cancellation_settlement import prepare_simple_cancellation
-from services.cash_register_service import open_shift
+from services.cash_register_service import resolve_cash_shift_id
 from services.notification_service import notify_user
 from services.order_service import OrderService
 from services.return_service import ReturnService
@@ -188,7 +188,7 @@ async def _prepare(db: AsyncSession, row: SaleCorrection, user: User, *, lock_ph
         proposed = {new_method: new_quote.collected} if new_quote.collected else {}
         deltas = payment_deltas(previous, proposed)
     if any(delta.method == "Cash" for delta in deltas):
-        await open_shift(db, user.id)
+        await resolve_cash_shift_id(db, user.id)
     adjustments = [{"kind": delta.kind, "method": delta.method, "amount": str(delta.amount)} for delta in deltas]
     original_name = customers[original.customer_id].name if original.customer_id else "عميل نقدي"
     corrected_name = customers[proposal.customer_id].name if proposal.customer_id else proposal.new_customer_name or "عميل نقدي"
@@ -269,7 +269,7 @@ async def apply_correction_settlement(db: AsyncSession, request_id: UUID, user: 
         returned.refund_amount = sum((Decimal(item["amount"]) for item in prepared.adjustments if item["kind"] == "REFUND"), Decimal("0"))
         returned.charge_amount = sum((Decimal(item["amount"]) for item in prepared.adjustments if item["kind"] == "SALE"), Decimal("0"))
         for adjustment in prepared.adjustments:
-            shift_id = (await open_shift(db, user.id)).id if adjustment["method"] == "Cash" else None
+            shift_id = await resolve_cash_shift_id(db, user.id) if adjustment["method"] == "Cash" else None
             db.add(Payment(order_id=prepared.original.id if adjustment["kind"] == "REFUND" else corrected_order.id,
                            customer_id=prepared.original.customer_id if adjustment["kind"] == "REFUND" else corrected_order.customer_id,
                            user_id=user.id, shift_id=shift_id,

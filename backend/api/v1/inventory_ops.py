@@ -13,8 +13,8 @@ from database import get_db
 from models.inventory import InventoryBalance, InventoryCount, InventoryCountSession, InventoryTransaction, TransactionTypeEnum, Warehouse
 from models.product import Product
 from models.user import AuditLog, RoleEnum, User
-from schemas.inventory import CountRejectBody, CountSessionCreate, InventoryCountCreate, InventoryCountResponse, InventoryTransferCreate
-from services.count_service import approve_count, count_history, count_suggestions, reject_count, submit_counts
+from schemas.inventory import CountRejectBody, CountSessionCreate, InventoryCountCreate, InventoryCountResponse, InventoryCountUpdate, InventoryTransferCreate
+from services.count_service import approve_count, count_history, count_suggestions, delete_count, reject_count, submit_counts, update_count
 from services.inventory_service import InventoryService
 
 router = APIRouter(prefix="/inventory", tags=["Inventory"])
@@ -201,3 +201,21 @@ async def reject_count_request(
     db: AsyncSession = Depends(get_db), manager: User = Depends(require_admin),
 ):
     return await reject_count(db, count_id, manager, payload.reason)
+
+
+@router.patch("/counts/{count_id}", response_model=InventoryCountResponse)
+async def update_count_request(
+    count_id: UUID, payload: InventoryCountUpdate,
+    db: AsyncSession = Depends(get_db), user: User = Depends(require_inventory_access),
+):
+    return await update_count(
+        db, count_id, user, payload.expected_quantity, payload.observed_quantity, payload.reason,
+    )
+
+
+@router.delete("/counts/{count_id}", status_code=204)
+async def delete_count_request(
+    count_id: UUID, db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_inventory_access),
+):
+    await delete_count(db, count_id, user)

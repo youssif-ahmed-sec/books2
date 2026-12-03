@@ -181,7 +181,8 @@ export default function ReturnsPage() {
 
   // Preview & Submit
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
+  const [adminShiftOpen, setAdminShiftOpen] = useState<boolean | null>(null);
+  const shiftOpen = isAdmin ? adminShiftOpen : true;
   const [busy, setBusy] = useState(false);
 
   // Invoice live search & quick access
@@ -202,6 +203,7 @@ export default function ReturnsPage() {
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
   const [printStatus, setPrintStatus] = useState("");
+  const [printReceipt, setPrintReceipt] = useState(false);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
   const requestRef = useRef<{ fingerprint: string; id: string } | null>(null);
@@ -218,10 +220,12 @@ export default function ReturnsPage() {
       })
       .catch(() => {});
 
-    fetchApi("/cash-register/current")
-      .then(shift => setShiftOpen(Boolean(shift)))
-      .catch(() => setShiftOpen(null));
-  }, []);
+    if (isAdmin) {
+      fetchApi("/cash-register/current")
+        .then(shift => setAdminShiftOpen(Boolean(shift)))
+        .catch(() => setAdminShiftOpen(null));
+    }
+  }, [isAdmin]);
 
   // Debounced search for invoices by number, name, phone, or barcode
   useEffect(() => {
@@ -650,13 +654,15 @@ export default function ReturnsPage() {
         quote.payment_method === "Cash" &&
         (Number(quote.refund_amount) > 0 || Number(quote.charge_amount) > 0)
       ) {
-        fetchApi("/cash-register/current")
-          .then(shift => {
-            if (sequence === reviewSequence.current) setShiftOpen(Boolean(shift));
-          })
-          .catch(() => {
-            if (sequence === reviewSequence.current) setShiftOpen(null);
-          });
+        if (isAdmin) {
+          fetchApi("/cash-register/current")
+            .then(shift => {
+              if (sequence === reviewSequence.current) setAdminShiftOpen(Boolean(shift));
+            })
+            .catch(() => {
+              if (sequence === reviewSequence.current) setAdminShiftOpen(null);
+            });
+        }
       }
     } catch (error) {
       if (sequence === reviewSequence.current) {
@@ -713,10 +719,14 @@ export default function ReturnsPage() {
       setSuccess(`تم تسجيل ${opLabel} بنجاح. ${summaryDiff}.`);
       setHistory(prev => [record, ...prev.filter(r => r.id !== record.id)]);
 
-      setPrintStatus("جارٍ إرسال الإيصال للطباعة...");
-      void printSalesReturnReceipt(record.id)
-        .then(() => setPrintStatus("تم إرسال الإيصال للطباعة."))
-        .catch(err => setPrintStatus(errorMessage(err, "تعذر إرسال الإيصال للطباعة.")));
+      if (printReceipt) {
+        setPrintStatus("جارٍ إرسال الإيصال للطباعة...");
+        void printSalesReturnReceipt(record.id)
+          .then(() => setPrintStatus("تم إرسال الإيصال للطباعة."))
+          .catch(err => setPrintStatus(errorMessage(err, "تعذر إرسال الإيصال للطباعة.")));
+      } else {
+        setPrintStatus("");
+      }
 
       setQuantities({});
       setReplacements([]);
@@ -1512,6 +1522,17 @@ export default function ReturnsPage() {
                             </Link>
                           </div>
                         )}
+
+                      <label className="flex cursor-pointer items-center gap-2 py-1 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={printReceipt}
+                          onChange={event => setPrintReceipt(event.target.checked)}
+                          disabled={busy}
+                          className="h-4 w-4 accent-primary"
+                        />
+                        <span>طباعة الإيصال بعد التسجيل</span>
+                      </label>
 
                       <button
                         type="button"

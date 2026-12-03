@@ -545,11 +545,13 @@ export default function POSPage() {
   };
 
   useEffect(() => {
-    const roleTimer = window.setTimeout(() => setUserRole(getUserRole()), 0);
+    const role = getUserRole();
+    const roleTimer = window.setTimeout(() => setUserRole(role), 0);
     const loadData = async () => {
       const [customerResult, levelResult, warehouseResult, shiftResult, categoryResult, subcategoryResult, brandResult] = await Promise.allSettled([
         fetchApi("/customers"), fetchApi("/pos/price-levels"),
-        fetchApi("/inventory/warehouses"), fetchApi("/cash-register/current"),
+        fetchApi("/inventory/warehouses"),
+        role === "ADMIN" ? fetchApi("/cash-register/current") : Promise.resolve(true),
         fetchApi("/products/categories"), fetchApi("/products/subcategories"), fetchApi("/products/brands"),
       ]);
       if (warehouseResult.status === "fulfilled") {
@@ -829,6 +831,15 @@ export default function POSPage() {
       product.units.find(candidate => candidate.unit_name === product.base_unit) || product.units[0];
     if (!unit || product.current_stock <= 0) return false;
     const customerLevel = customers.find(customer => customer.id === selectedCustomer)?.price_level || "Retail";
+    const effectiveRole = userRole ?? getUserRole();
+    const availablePrices = unit.prices.filter(price => Number(price.price) > 0 &&
+      (effectiveRole === "ADMIN" || price.price_level === customerLevel));
+    const singleUnit = product.units.length === 1;
+    const singlePrice = product.is_bundle ? availablePrices.length > 0 : availablePrices.length === 1;
+    if (singleUnit && singlePrice) {
+      const chosenLevel = availablePrices.find(price => price.price_level === customerLevel)?.price_level || availablePrices[0].price_level;
+      return addToCart(product, unit.id, chosenLevel);
+    }
     setPendingProduct(product);
     setPendingUnitId(unit.id);
     const initialPriceLevel = unit.prices.some(price => price.price_level === customerLevel && Number(price.price) > 0)
@@ -837,7 +848,7 @@ export default function POSPage() {
     setPendingPriceLevel(initialPriceLevel);
     searchInput.current?.blur();
     return true;
-  }, [customers, selectedCustomer]);
+  }, [addToCart, customers, selectedCustomer, userRole]);
 
   const searchProducts = useCallback(async (query: string, scanned = false, alternateCode: string | null = null, offset = 0) => {
     if (!warehouseId) {

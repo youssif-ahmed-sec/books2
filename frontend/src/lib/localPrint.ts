@@ -24,7 +24,7 @@ interface OrderDocument {
   shipping_cost: number;
   tax_amount: number;
   payment_method: string;
-  items: Array<{ product_name: string; unit_name?: string; price_level: string; quantity_requested: number; unit_price: number }>;
+  items: Array<{ product_name: string; unit_name?: string; price_level: string; quantity_requested: number; unit_price: number; returned_quantity?: number }>;
 }
 
 // Older print agents display the wall clock in the ISO value without converting offsets.
@@ -70,6 +70,10 @@ export async function printOrderInvoice(orderId: string): Promise<void> {
   if (!["Delivered", "Closed", "Returned"].includes(order.status)) {
     throw new Error("الفاتورة متاحة بعد تسليم الطلب فقط.");
   }
+  if (order.items.length && order.items.every(item => Number(item.returned_quantity || 0) >= Number(item.quantity_requested))) {
+    throw new Error("تم استرجاع جميع أصناف الفاتورة بالكامل؛ اطبع إيصال الاسترجاع من قسم المرتجعات.");
+  }
+  // Reprints use the original sale amounts. The return receipt records each later settlement.
   await sendLocalPrint({
     id: order.id,
     order_number: order.public_number,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { ProductSelect } from "@/components/ProductSelect";
 import { fetchApi } from "@/lib/api";
@@ -13,6 +13,7 @@ import { readSectionSnapshot, writeSectionSnapshot } from "@/lib/sectionSnapshot
 import { warehouseOnlyMode } from "@/lib/warehouseMode";
 import { TopNavSearchPortal } from "@/lib/topNavSearchPortal";
 import ReceiveStockPanel from "@/components/ReceiveStockPanel";
+import { useConfirmAction } from "@/components/ConfirmationProvider";
 
 type Warehouse = { id: string; name: string };
 type Product = { id: string; name_ar: string; sku: string; barcode: string | null; base_unit: string; cost: number | null; units: { barcode: string | null; conversion_factor: number }[] };
@@ -40,6 +41,8 @@ export default function StockOperationsPage() {
   const [countFeatureReady, setCountFeatureReady] = useState(false);
   const [checkingCountFeature, setCheckingCountFeature] = useState(true);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const confirmAction = useConfirmAction();
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -59,10 +62,17 @@ export default function StockOperationsPage() {
   const [targetId, setTargetId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [transferBusy, setTransferBusy] = useState(false);
+  const [editingCount, setEditingCount] = useState<CountRecord | null>(null);
+  const [editObserved, setEditObserved] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [deletingCountId, setDeletingCountId] = useState<string | null>(null);
   const pendingSession = useRef<Pending | null>(null);
   const pendingTransfer = useRef<Pending | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
 
   const sourceId = warehouses.length === 1 ? warehouses[0].id : warehouseId;
   const productBalances = balances.filter(row => row.product_id === selectedProduct?.id);
@@ -102,7 +112,7 @@ export default function StockOperationsPage() {
   };
 
   useEffect(() => {
-    getCurrentUser().then(user => setIsAdmin(user.role === "ADMIN")).catch(() => setIsAdmin(null));
+    getCurrentUser().then(user => { setIsAdmin(user.role === "ADMIN"); setCurrentUserId(user.id); }).catch(() => { setIsAdmin(null); setCurrentUserId(null); });
     Promise.all([
       fetchApi("/inventory/warehouses") as Promise<Warehouse[]>,
       fetchApi("/inventory/balances") as Promise<Balance[]>,
@@ -239,6 +249,111 @@ export default function StockOperationsPage() {
     finally { setExporting(false); }
   };
 
+  const editingExpected = editingCount?.expected_quantity ?? 0;
+  const editValidObserved = validQuantity(editObserved);
+  const editDifference = editingCount && editValidObserved ? Number(editObserved) - editingExpected : null;
+  const editReasonNeeded = editDifference !== null && editDifference !== 0;
+
+  const openEditCount = (item: CountRecord, trigger: HTMLButtonElement) => {
+    const balance = balances.find(row => row.product_id === item.product_id && row.warehouse_id === item.warehouse_id);
+    editTrigger.current = trigger;
+    setEditingCount({ ...item, expected_quantity: Number(balance?.current_stock ?? 0) });
+    setEditObserved(String(item.observed_quantity));
+    setEditReason(item.reason || "");
+    setEditError("");
+  };
+
+  const closeEditCount = (restoreTrigger = true) => {
+    setEditingCount(null);
+    requestAnimationFrame(() => {
+      const trigger = editTrigger.current;
+      if (restoreTrigger && trigger?.isConnected) trigger.focus();
+      else searchRef.current?.focus();
+    });
+  };
+
+  const handleEditKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && !editBusy) {
+      closeEditCount();
+    }
+    if (event.key !== "Tab") return;
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, input:enabled, textarea:enabled");
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
+
+  const saveEditCount = async () => {
+    if (!editingCount || editBusy) return;
+    setEditError("");
+    if (!editValidObserved) {
+      setEditError("أدخل كمية فعلية صحيحة حتى خانتين عشريتين");
+      return;
+    }
+    if (editReasonNeeded && editReason.trim().length < 3) {
+      setEditError("اكتب سبب فرق الجرد من ٣ أحرف على الأقل");
+      return;
+    }
+    setEditBusy(true);
+    try {
+      const updated = await fetchApi(`/inventory/counts/${editingCount.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          expected_quantity: editingExpected,
+          observed_quantity: Number(editObserved),
+          reason: editReasonNeeded ? editReason.trim() : null,
+        }),
+      }) as CountRecord;
+      closeEditCount(false);
+      setEditError("");
+      refreshNotificationBell();
+      notifySuccess(updated.status === "APPROVED" ? "تم تعديل الجرد وتحديث الرصيد" : "تم تعديل الجرد وإعادة إرساله للمدير");
+      await Promise.all([refreshData(), refreshLists()]).catch(() => {
+        setError("تم حفظ الجرد. تعذر تحديث القائمة، حدّث الصفحة لعرض السجل.");
+      });
+    } catch (err) {
+      const message = countErrorMessage(err, "تعذر تعديل الجرد");
+      if (err instanceof Error && err.message.includes("Stock changed after counting")) {
+        closeEditCount(false);
+        setError(message);
+        await refreshData().catch(() => {});
+      } else {
+        setEditError(message);
+      }
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const deleteCountItem = async (item: CountRecord) => {
+    if (deletingCountId) return;
+    const accepted = await confirmAction({
+      title: "حذف سجل الجرد؟",
+      message: `سيُحذف جرد ${item.product_name} نهائيًا دون تغيير الرصيد.`,
+      confirmLabel: "حذف الجرد",
+      tone: "danger",
+    });
+    if (!accepted) return;
+    setDeletingCountId(item.id);
+    setError("");
+    try {
+      await fetchApi(`/inventory/counts/${item.id}`, { method: "DELETE" });
+      refreshNotificationBell();
+      await refreshLists();
+      notifySuccess("تم حذف الجرد");
+    } catch (err) {
+      setError(countErrorMessage(err, "تعذر حذف الجرد"));
+    } finally {
+      setDeletingCountId(null);
+    }
+  };
+
   return <div className="min-h-screen" dir="rtl">
 
     <main className="app-main space-y-7">
@@ -281,11 +396,55 @@ export default function StockOperationsPage() {
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <section className="app-panel min-w-0 p-6"><div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold">جرد دوري مقترح</h2></div><span className="material-symbols-outlined text-primary" aria-hidden="true">calendar_month</span></div><div className="mt-4 max-h-72 overflow-y-auto">{suggestions.length ? suggestions.map(item => <button key={item.product_id} type="button" className="app-table-row flex w-full items-center justify-between gap-3 py-3 text-start" onClick={() => void selectSuggested(item)}><span className="min-w-0"><strong className="block truncate text-sm">{item.product_name}</strong><span className="app-muted text-xs">{item.last_counted_at ? `آخر جرد ${new Date(item.last_counted_at).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo" })}` : "لم يُجرد بعد"}{item.recent_variances >= 2 ? ` · ${item.recent_variances} فروق حديثة` : ""}</span></span><span className="material-symbols-outlined text-primary" aria-hidden="true">arrow_back</span></button>) : <p className="app-muted py-9 text-center text-sm">لا توجد أصناف مستحقة للجرد حاليًا.</p>}</div></section>
-        <section className="app-panel min-w-0 p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">سجل الجرد</h2></div><button type="button" className="app-secondary-button !px-4 !py-2" disabled={exporting || !countFeatureReady} onClick={() => void exportHistory()}>{exporting ? "جارٍ التصدير…" : "تصدير CSV"}</button></div><div className="mt-4 w-full sm:w-56"><ProductSelect label="تصفية سجل الجرد" value={historyFilter} placeholder="كل الجرد" filter allowClear={false} disabled={!countFeatureReady} options={[{ value: "ALL", label: "كل الجرد" }, { value: "PENDING", label: "بانتظار المدير" }, { value: "APPROVED", label: "المعتمد" }, { value: "REJECTED", label: "المرفوض" }]} onChange={value => { const next = value as CountStatus | "ALL"; setHistoryFilter(next); void loadHistory(next).catch(err => setError(errorMessage(err, "تعذر تحميل سجل الجرد"))); }} /></div><div className="mt-4 max-h-72 overflow-y-auto">{history.items.length ? history.items.map(item => <div key={item.id} className="app-table-row py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{item.product_name}</strong><span className="text-xs">{countStatusLabel[item.status]}</span></div><p className="app-muted mt-1 text-xs">{new Date(item.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })} · {item.counter} · مسجل {quantityText(item.expected_quantity)} / فعلي {quantityText(item.observed_quantity)}</p><p className="app-muted mt-1 text-xs">فرق {signedQuantity(item.difference)} · {item.difference_value === null ? "قيمة الفرق غير محفوظة" : moneyText(item.difference_value)}</p>{item.reason && <p className="app-muted mt-1 text-xs">السبب: {item.reason}</p>}{item.rejection_reason && <p className="stock-ops-warning mt-1 text-xs">سبب الرفض: {item.rejection_reason}</p>}{item.reviewer && <p className="app-muted mt-1 text-xs">المدير: {item.reviewer}</p>}</div>) : <p className="app-muted py-9 text-center text-sm">لا يوجد جرد مسجل بعد.</p>}</div>{history.items.length < history.total && <button type="button" className="app-secondary-button mt-3 w-full" onClick={() => void loadHistory(historyFilter, history.items.length).catch(err => setError(errorMessage(err, "تعذر تحميل المزيد")))}>عرض المزيد</button>}</section>
+        <section className="app-panel min-w-0 p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">سجل الجرد</h2></div><button type="button" className="app-secondary-button !px-4 !py-2" disabled={exporting || !countFeatureReady} onClick={() => void exportHistory()}>{exporting ? "جارٍ التصدير…" : "تصدير CSV"}</button></div><div className="mt-4 w-full sm:w-56"><ProductSelect label="تصفية سجل الجرد" value={historyFilter} placeholder="كل الجرد" filter allowClear={false} disabled={!countFeatureReady} options={[{ value: "ALL", label: "كل الجرد" }, { value: "PENDING", label: "بانتظار المدير" }, { value: "APPROVED", label: "المعتمد" }, { value: "REJECTED", label: "المرفوض" }]} onChange={value => { const next = value as CountStatus | "ALL"; setHistoryFilter(next); void loadHistory(next).catch(err => setError(errorMessage(err, "تعذر تحميل سجل الجرد"))); }} /></div><div className="mt-4 max-h-72 overflow-y-auto">{history.items.length ? history.items.map(item => {
+  const canManageCount = (item.status === "PENDING" || item.status === "REJECTED") && (isAdmin === true || item.user_id === currentUserId);
+  return <div key={item.id} className="app-table-row py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{item.product_name}</strong><span className="text-xs">{countStatusLabel[item.status]}</span></div><p className="app-muted mt-1 text-xs">{new Date(item.created_at).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" })} · {item.counter} · مسجل {quantityText(item.expected_quantity)} / فعلي {quantityText(item.observed_quantity)}</p><p className="app-muted mt-1 text-xs">فرق {signedQuantity(item.difference)} · {item.difference_value === null ? "قيمة الفرق غير محفوظة" : moneyText(item.difference_value)}</p>{item.reason && <p className="app-muted mt-1 text-xs">السبب: {item.reason}</p>}{item.rejection_reason && <p className="stock-ops-warning mt-1 text-xs">سبب الرفض: {item.rejection_reason}</p>}{item.reviewer && <p className="app-muted mt-1 text-xs">المدير: {item.reviewer}</p>}{canManageCount && <div className="mt-2 flex flex-wrap gap-3"><button type="button" className="text-xs font-semibold text-primary underline" disabled={deletingCountId === item.id} onClick={event => openEditCount(item, event.currentTarget)}>تعديل وإعادة الطلب</button><button type="button" className="text-xs text-red-300 underline" disabled={deletingCountId === item.id} onClick={() => void deleteCountItem(item)}>{deletingCountId === item.id ? "جارٍ الحذف…" : "حذف"}</button></div>}</div>;
+}) : <p className="app-muted py-9 text-center text-sm">لا يوجد جرد مسجل بعد.</p>}</div>{history.items.length < history.total && <button type="button" className="app-secondary-button mt-3 w-full" onClick={() => void loadHistory(historyFilter, history.items.length).catch(err => setError(errorMessage(err, "تعذر تحميل المزيد")))}>عرض المزيد</button>}</section>
       </div>
       {!warehouseOnlyMode && warehouses.length > 1 && <section className="app-panel space-y-4 p-6"><h2 className="text-lg font-bold">نقل مخزني</h2><ProductSelect label="المخزن المستلم" value={targetId} onChange={setTargetId} placeholder="اختر المخزن" options={warehouses.filter(row => row.id !== sourceId).map(row => ({ value: row.id, label: row.name }))} /><label htmlFor="transfer-quantity" className="block text-sm">الكمية المنقولة</label><input id="transfer-quantity" className="app-field" type="number" min="0.01" step="0.01" value={quantity} onChange={event => setQuantity(event.target.value)} /><p className="app-muted text-sm">المصدر بعد النقل: {selectedProduct && validQuantity(quantity) ? quantityText(current - Number(quantity)) : "—"} · المستلم بعد النقل: {selectedProduct && validQuantity(quantity) ? quantityText(targetStock + Number(quantity)) : "—"}</p><button type="button" className="app-primary-button" disabled={transferBusy || !selectedProduct || !targetId || !validQuantity(quantity) || Number(quantity) <= 0 || Number(quantity) > current} onClick={() => void transfer()}>تنفيذ النقل</button></section>}
     </main>
     {confirming && createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تأكيد إرسال جلسة الجرد"><div className="motion-dialog app-panel app-dialog-surface w-full max-w-md space-y-5 p-6"><h2 className="text-lg font-bold">إرسال جلسة الجرد؟</h2><p className="app-muted text-sm leading-7">ستُسجّل {quantityText(draft.length)} أصناف. {draftDifference ? isAdmin ? `${quantityText(draftDifference)} منها بها فروق؛ سيتحدث رصيدها مباشرة بعد التأكيد.` : `${quantityText(draftDifference)} منها بها فروق ستصل للمدير، ولن يتغير رصيدها إلا بعد موافقته.` : "لا توجد فروق، وستُسجّل نتائج العد مباشرة."}</p><div className="flex flex-wrap gap-2"><button type="button" className="app-primary-button" disabled={submitting} onClick={() => void sendSession()}>{submitting ? "جارٍ الإرسال…" : "تأكيد الإرسال"}</button><button type="button" className="app-secondary-button" disabled={submitting} onClick={() => setConfirming(false)}>إلغاء</button></div></div></div>, document.body)}
+    {editingCount && createPortal(<div className="motion-overlay fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl" role="dialog" aria-modal="true" aria-label="تعديل الجرد وإعادة الطلب" onKeyDown={handleEditKeys}>
+      <div className="motion-dialog app-panel app-dialog-surface max-h-full w-full max-w-md space-y-5 overflow-y-auto p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">تعديل الجرد وإعادة الطلب</h2>
+            <p className="app-muted mt-1 text-sm">{editingCount.product_name} · {editingCount.sku}</p>
+          </div>
+          <button type="button" aria-label="إغلاق" disabled={editBusy} onClick={() => closeEditCount()} className="app-icon-button">
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        {editError && <p role="alert" className="stock-ops-warning text-sm">{editError}</p>}
+        <div className="app-divider flex items-center justify-between border-y border-white/10 py-3 text-sm">
+          <span className="app-muted">الرصيد المسجل حاليًا</span>
+          <strong className="tabular-nums">{quantityText(editingExpected)}</strong>
+        </div>
+        <div>
+          <label className="mb-2 block text-sm" htmlFor="edit-count-observed">الكمية الفعلية</label>
+          <input id="edit-count-observed" className="app-field" type="number" min="0" step="0.01" autoFocus disabled={editBusy} value={editObserved} onChange={event => setEditObserved(event.target.value)} />
+        </div>
+        {editDifference !== null && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="app-muted">فرق الجرد الجديد</span>
+            <strong dir="auto" className="tabular-nums">{signedQuantity(editDifference)}</strong>
+          </div>
+        )}
+        {editReasonNeeded && (
+          <div>
+            <label className="mb-2 block text-sm" htmlFor="edit-count-reason">سبب فرق الجرد <span className="text-primary">إجباري</span></label>
+            <textarea id="edit-count-reason" className="app-field min-h-24" maxLength={500} disabled={editBusy} value={editReason} onChange={event => setEditReason(event.target.value)} placeholder="اشرح سبب الفرق ليراجعه المدير" />
+            <p className="app-muted mt-1 text-xs">٣ أحرف على الأقل</p>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="app-primary-button" disabled={editBusy || !editValidObserved || (editReasonNeeded && editReason.trim().length < 3)} onClick={() => void saveEditCount()}>
+            {editBusy ? "جارٍ الحفظ…" : isAdmin ? "حفظ واعتماد التعديل" : "حفظ وإعادة إرسال للمدير"}
+          </button>
+          <button type="button" className="app-secondary-button" disabled={editBusy} onClick={() => closeEditCount()}>إلغاء</button>
+        </div>
+      </div>
+    </div>, document.body)}
     {showReceiveModal && <ReceiveStockPanel onClose={() => setShowReceiveModal(false)} onSaved={refreshData} />}
   </div>;
 }

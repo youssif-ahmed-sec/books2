@@ -24,7 +24,7 @@ from schemas.order import OrderCreate, OrderDraftCreate, OrderStatusUpdate, Orde
 from services.inventory_service import InventoryService
 from services.notification_service import notify_low_stock_crossing
 from services.order_workflow import allowed_next_statuses
-from services.cash_register_service import open_shift
+from services.cash_register_service import resolve_cash_shift_id
 from services.sale_correction_pricing import _component_signature
 
 
@@ -168,13 +168,13 @@ class OrderService:
             if collected > 0:
                 if received_method is None:
                     raise ValueError("Choose how the received amount was paid.")
-                shift_id = (await open_shift(db, user_id)).id if received_method == "Cash" else None
+                shift_id = await resolve_cash_shift_id(db, user_id) if received_method == "Cash" else None
                 db.add(Payment(
                     order_id=order.id, customer_id=order.customer_id, user_id=user_id,
                     shift_id=shift_id, amount=collected, method=received_method, kind="SALE",
                 ))
         elif amount > 0:
-            shift_id = (await open_shift(db, user_id)).id if order.payment_method == "Cash" else None
+            shift_id = await resolve_cash_shift_id(db, user_id) if order.payment_method == "Cash" else None
             db.add(Payment(
                 order_id=order.id, customer_id=order.customer_id, user_id=user_id,
                 shift_id=shift_id, amount=amount, method=order.payment_method, kind="SALE",

@@ -138,7 +138,9 @@ async def approve_count(db: AsyncSession, count_id: UUID, manager: User) -> Inve
         raise HTTPException(status_code=409, detail="Product is no longer available")
     count = (await db.execute(select(InventoryCount).where(
         InventoryCount.id == count_id,
-    ).with_for_update())).scalar_one()
+    ).with_for_update())).scalar_one_or_none()
+    if count is None:
+        raise HTTPException(status_code=404, detail="Count not found")
     if count.status == "APPROVED":
         return count
     if count.status != "PENDING":
@@ -217,7 +219,7 @@ async def count_history(db: AsyncSession, *, status: str | None, limit: int, off
     return {"total": total, "items": [{
         "id": str(row.id), "session_id": str(row.session_id) if row.session_id else None,
         "product_id": str(row.product_id), "product_name": name, "sku": sku,
-        "warehouse_id": str(row.warehouse_id), "counter": username or email or "—",
+        "warehouse_id": str(row.warehouse_id), "user_id": str(row.user_id), "counter": username or email or "—",
         "reviewer": reviewer_name or reviewer_email,
         "expected_quantity": row.expected_quantity, "observed_quantity": row.observed_quantity,
         "difference": row.difference, "unit_cost": row.unit_cost,
@@ -225,6 +227,87 @@ async def count_history(db: AsyncSession, *, status: str | None, limit: int, off
         "reason": row.reason, "status": row.status, "rejection_reason": row.rejection_reason,
         "created_at": row.created_at, "reviewed_at": row.reviewed_at,
     } for row, name, sku, username, email, reviewer_name, reviewer_email in rows]}
+
+
+async def update_count(
+    db: AsyncSession, count_id: UUID, user: User, expected_quantity: Decimal, observed_quantity: Decimal,
+    reason: str | None,
+) -> InventoryCount:
+    initial = (await db.execute(select(InventoryCount.product_id, InventoryCount.warehouse_id).where(
+        InventoryCount.id == count_id))).one_or_none()
+    if initial is None:
+        raise HTTPException(status_code=404, detail="Count not found")
+    products, balances = await _locked_count_context(db, [initial.product_id], initial.warehouse_id)
+    count = (await db.execute(select(InventoryCount).where(
+        InventoryCount.id == count_id).with_for_update())).scalar_one_or_none()
+    if count is None:
+        raise HTTPException(status_code=404, detail="Count not found")
+    if user.role != RoleEnum.ADMIN and count.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only edit your own counts")
+    if count.status not in ("PENDING", "REJECTED"):
+        raise HTTPException(status_code=409, detail="Only pending or rejected counts can be edited")
+    product = products[initial.product_id]
+    balance = balances.get(initial.product_id)
+    expected = _quantity(balance.current_stock) if balance is not None else Decimal("0")
+    if expected_quantity != expected:
+        raise HTTPException(status_code=409, detail=f"Stock changed after counting: {product.name_ar}. Count this product again")
+    difference = observed_quantity - expected
+    cleaned_reason = (reason or "").strip() or None
+    if difference and not cleaned_reason:
+        raise HTTPException(status_code=422, detail=f"Reason is required for count difference: {product.name_ar}")
+    old_value = {
+        "expected": str(count.expected_quantity),
+        "observed": str(count.observed_quantity),
+        "reason": count.reason,
+        "status": count.status,
+    }
+    is_admin = user.role == RoleEnum.ADMIN
+    count.expected_quantity = expected
+    count.observed_quantity = observed_quantity
+    count.difference = difference
+    count.reason = cleaned_reason
+    count.unit_cost = _quantity(product.cost)
+    count.reviewed_by = None
+    count.reviewed_at = None
+    count.rejection_reason = None
+    count.status = "PENDING" if difference and not is_admin else "APPROVED"
+    if difference and is_admin:
+        await _apply_count_adjustment(db, count, product, balance, user, direct=True)
+    elif difference:
+        await notify_roles(
+            db, (RoleEnum.ADMIN,), kind="count_approval", title="جرد معدّل ينتظر موافقتك",
+            message=f"{product.name_ar} · تم تعديل الجرد وإعادة إرساله للمراجعة",
+            href=f"/count-approvals?count={count.id}",
+        )
+    db.add(AuditLog(
+        user_id=user.id, action="UPDATE_RESUBMIT_COUNT", entity_type="InventoryCount",
+        entity_id=str(count.id), old_value=old_value,
+        new_value={"expected": str(expected), "observed": str(observed_quantity),
+                   "reason": cleaned_reason, "status": count.status},
+    ))
+    await db.commit()
+    await db.refresh(count)
+    return count
+
+
+async def delete_count(db: AsyncSession, count_id: UUID, user: User) -> None:
+    count = (await db.execute(select(InventoryCount).where(
+        InventoryCount.id == count_id).with_for_update())).scalar_one_or_none()
+    if count is None:
+        raise HTTPException(status_code=404, detail="Count not found")
+    if user.role != RoleEnum.ADMIN and count.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only delete your own counts")
+    if count.status not in ("PENDING", "REJECTED"):
+        raise HTTPException(status_code=409, detail="Only pending or rejected counts can be deleted")
+    db.add(AuditLog(
+        user_id=user.id, action="DELETE_COUNT", entity_type="InventoryCount",
+        entity_id=str(count.id),
+        old_value={"product_id": str(count.product_id), "warehouse_id": str(count.warehouse_id),
+                   "expected": str(count.expected_quantity), "observed": str(count.observed_quantity),
+                   "difference": str(count.difference), "reason": count.reason, "status": count.status},
+    ))
+    await db.delete(count)
+    await db.commit()
 
 
 async def count_suggestions(db: AsyncSession, *, limit: int = 30) -> list[dict]:

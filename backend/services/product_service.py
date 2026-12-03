@@ -25,16 +25,41 @@ class ProductService:
             await db.execute(text("SELECT pg_advisory_xact_lock(724191830)"))
 
     @staticmethod
-    async def validate_barcode_owner(db: AsyncSession, barcode: str | None, product_id: uuid.UUID | None) -> None:
+    async def validate_barcode_owner(
+        db: AsyncSession,
+        barcode: str | None,
+        product_id: uuid.UUID | None,
+        *,
+        unit_name: str | None = None,
+    ) -> None:
         if not barcode:
             return
         product_query = select(Product.id).where(Product.barcode == barcode)
         unit_query = select(ProductUnit.product_id).where(ProductUnit.barcode == barcode)
         if product_id is not None:
             product_query = product_query.where(Product.id != product_id)
-            unit_query = unit_query.where(ProductUnit.product_id != product_id)
-        if (await db.execute(product_query.limit(1))).first() or (await db.execute(unit_query.limit(1))).first():
+            # The box and a unit can share a code. Two unit rows cannot, even after archiving.
+            if unit_name is None:
+                unit_query = unit_query.where(ProductUnit.product_id != product_id)
+        if (await db.execute(product_query.union_all(unit_query).limit(1))).first():
+            if unit_name is not None:
+                raise ValueError(ProductService.unit_barcode_conflict(barcode, unit_name))
             raise ValueError("Duplicate barcode: already exists for another product or unit")
+
+    @staticmethod
+    def unit_barcode_conflict(barcode: str, unit_name: str) -> str:
+        return f"الباركود {barcode} للوحدة «{unit_name}» مستخدم بالفعل. أدخل باركود مختلف."
+
+    @staticmethod
+    async def flush_unit(db: AsyncSession, unit: ProductUnit) -> None:
+        barcode, unit_name = unit.barcode, unit.unit_name
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            # SQLAlchemy's asyncpg adapter chains the PostgreSQL error with its constraint name.
+            if getattr(exc.orig.__cause__, "constraint_name", None) == "product_units_barcode_key":
+                raise ValueError(ProductService.unit_barcode_conflict(barcode, unit_name)) from exc
+            raise
 
     @staticmethod
     async def name_match(db: AsyncSession, name: str, exclude_id: uuid.UUID | None = None) -> Product | None:
@@ -221,11 +246,13 @@ class ProductService:
                     unit_dict["barcode"] = f"UNIT-{uuid.uuid4().hex[:8].upper()}"
                 else:
                     unit_dict["barcode"] = unit_dict["barcode"].strip() or f"UNIT-{uuid.uuid4().hex[:8].upper()}"
-                await ProductService.validate_barcode_owner(db, unit_dict["barcode"], new_product.id)
+                await ProductService.validate_barcode_owner(
+                    db, unit_dict["barcode"], new_product.id, unit_name=unit_in.unit_name,
+                )
                     
                 new_unit = ProductUnit(product_id=new_product.id, **unit_dict)
                 db.add(new_unit)
-                await db.flush() 
+                await ProductService.flush_unit(db, new_unit)
                 
                 prices_response = []
                 for price_in in unit_in.prices:
@@ -400,15 +427,19 @@ class ProductService:
                     new_unit = existing_units[unit_in.id]
                     unit_dict["barcode"] = new_unit.barcode or (unit_dict.get("barcode") or "").strip() or f"UNIT-{uuid.uuid4().hex[:8].upper()}"
                     if unit_dict["barcode"] != new_unit.barcode:
-                        await ProductService.validate_barcode_owner(db, unit_dict["barcode"], product_id)
+                        await ProductService.validate_barcode_owner(
+                            db, unit_dict["barcode"], product_id, unit_name=unit_in.unit_name,
+                        )
                     for key, value in unit_dict.items():
                         setattr(new_unit, key, value)
                 else:
                     unit_dict["barcode"] = (unit_dict.get("barcode") or "").strip() or f"UNIT-{uuid.uuid4().hex[:8].upper()}"
-                    await ProductService.validate_barcode_owner(db, unit_dict["barcode"], product_id)
+                    await ProductService.validate_barcode_owner(
+                        db, unit_dict["barcode"], product_id, unit_name=unit_in.unit_name,
+                    )
                     new_unit = ProductUnit(product_id=product_id, **unit_dict)
                     db.add(new_unit)
-                await db.flush()
+                await ProductService.flush_unit(db, new_unit)
                 
                 for price_in in unit_in.prices:
                     price_dict = price_in.model_dump()

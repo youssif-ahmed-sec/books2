@@ -152,3 +152,15 @@ class CountRejectBody(BaseModel):
             raise ValueError("Rejection reason must be at least 3 characters")
         return value
 
+
+class InventoryCountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_quantity: Decimal = Field(ge=0, max_digits=18, decimal_places=2, allow_inf_nan=False)
+    observed_quantity: Decimal = Field(ge=0, max_digits=18, decimal_places=2, allow_inf_nan=False)
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: Optional[str]) -> Optional[str]:
+        return InventoryCountCreate.clean_reason(value)
+

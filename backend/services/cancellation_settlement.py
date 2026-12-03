@@ -19,7 +19,7 @@ from models.returns import SalesReturn, SalesReturnLine
 from models.sale_correction import SaleCorrection
 from schemas.returns import SalesReturnCreate
 from services.return_service import ReturnService
-from services.cash_register_service import open_shift
+from services.cash_register_service import resolve_cash_shift_id
 from services.sale_correction_settlement import PaymentDelta, payment_deltas
 
 
@@ -112,7 +112,7 @@ async def prepare_simple_cancellation(
     if order.payment_method not in ("Cash", "Credit Card", "Instapay", "Wallet", "Vodafone Cash", "Bank Transfer", "Deferred Payment"):
         raise ValueError("This payment method needs manual review.")
     if order.payment_method == "Cash":
-        await open_shift(db, actor_id)
+        await resolve_cash_shift_id(db, actor_id)
     parent = await _verified_correction_parent(db, order)
     previous_returns = (await db.execute(select(SalesReturn).where(
         (SalesReturn.order_id == order.id) | (SalesReturn.exchange_order_id == order.id),
@@ -158,7 +158,7 @@ async def prepare_simple_cancellation(
                 raise ValueError("Deferred payment history needs manual reconciliation.")
             refund_method = sales[0].method
             if refund_method == "Cash":
-                await open_shift(db, actor_id)
+                await resolve_cash_shift_id(db, actor_id)
         elif payments:
             raise ValueError("Deferred payment history needs manual reconciliation.")
         else:
@@ -240,7 +240,7 @@ async def settle_simple_cancellation(
             customer = (await session.execute(select(Customer).where(Customer.id == order.customer_id).with_for_update())).scalar_one()
             if Decimal(str(customer.balance)) != quote.debt_amount or Decimal(str(order.deferred_remaining)) != quote.debt_amount:
                 raise ValueError("Deferred payment history needs manual reconciliation.")
-            shift_id = (await open_shift(session, actor_id)).id if quote.refund_method == "Cash" else None
+            shift_id = await resolve_cash_shift_id(session, actor_id) if quote.refund_method == "Cash" else None
             customer.balance = Decimal("0")
             order.deferred_remaining = Decimal("0")
             order.next_due_date = None

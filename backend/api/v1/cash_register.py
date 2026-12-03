@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.dependencies import require_admin, require_pos_orders_access
+from core.dependencies import require_admin
 from database import get_db
 from models.financial import CashAdjustment, CashShift
 from models.shift_email import ShiftEmailReport, ShiftReportRecipient
@@ -98,19 +98,19 @@ async def retry_email_report(shift_id: UUID, db: AsyncSession = Depends(get_db),
 
 
 @router.get("/current")
-async def current_shift(db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access)):
+async def current_shift(db: AsyncSession = Depends(get_db), user: User = Depends(require_admin)):
     shift = (await db.execute(select(CashShift).where(CashShift.user_id == user.id, CashShift.status == "OPEN"))).scalar_one_or_none()
     return shift_data(shift, await expected_cash(db, shift) if user.role == RoleEnum.ADMIN else None, user) if shift else None
 
 
 @router.get("/history")
-async def shift_history(db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access)):
+async def shift_history(db: AsyncSession = Depends(get_db), user: User = Depends(require_admin)):
     shifts = (await db.execute(select(CashShift).where(CashShift.user_id == user.id).order_by(CashShift.opened_at.desc()).limit(100))).scalars().all()
     return [shift_data(shift, await expected_cash(db, shift) if user.role == RoleEnum.ADMIN else None, user) for shift in shifts]
 
 
 @router.post("/open", status_code=status.HTTP_201_CREATED)
-async def start_shift(payload: OpenShift, db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access)):
+async def start_shift(payload: OpenShift, db: AsyncSession = Depends(get_db), user: User = Depends(require_admin)):
     existing = (await db.execute(select(CashShift.id).where(CashShift.user_id == user.id, CashShift.status == "OPEN"))).scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail="A cash shift is already open")
@@ -128,7 +128,7 @@ async def start_shift(payload: OpenShift, db: AsyncSession = Depends(get_db), us
 
 
 @router.post("/adjustments", status_code=status.HTTP_201_CREATED)
-async def add_adjustment(payload: Adjustment, db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access)):
+async def add_adjustment(payload: Adjustment, db: AsyncSession = Depends(get_db), user: User = Depends(require_admin)):
     prior = (await db.execute(select(CashAdjustment).where(CashAdjustment.id == payload.request_id))).scalar_one_or_none()
     if prior is not None:
         if prior.user_id != user.id or Decimal(str(prior.amount)) != payload.amount or prior.reason != payload.reason:
@@ -160,7 +160,7 @@ async def add_adjustment(payload: Adjustment, db: AsyncSession = Depends(get_db)
 
 
 @router.post("/close")
-async def finish_shift(payload: CloseShift, db: AsyncSession = Depends(get_db), user: User = Depends(require_pos_orders_access)):
+async def finish_shift(payload: CloseShift, db: AsyncSession = Depends(get_db), user: User = Depends(require_admin)):
     try:
         shift = await open_shift(db, user.id)
     except ValueError as error:

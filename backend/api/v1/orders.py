@@ -17,8 +17,8 @@ from schemas.order import OrderCreate, OrderDraftCreate, OrderResponse, OrderSta
 from schemas.payment import OrderScanCollectCreate, OrderScanCollectResponse
 from models.customer import Customer
 from models.financial import Payment
-from models.order import CustomerDebtAllocation, Order, OrderStatusEnum
-from models.returns import SalesReturn
+from models.order import CustomerDebtAllocation, Order, OrderItem, OrderStatusEnum
+from models.returns import SalesReturn, SalesReturnLine
 from models.sale_cancellation import SaleCancellation
 from models.sale_correction import SaleCorrection
 from models.product import Product, ProductUnit
@@ -57,8 +57,18 @@ async def list_invoices(
     cancellation_status = (select(SaleCancellation.status).where(
         SaleCancellation.order_id == Order.id, SaleCancellation.status.in_(("PENDING", "AWAITING_SETTLEMENT", "APPROVED")),
     ).limit(1).scalar_subquery())
-    query = select(Order, Customer.name, effective_due, cancellation_status).outerjoin(Customer, Customer.id == Order.customer_id).where(
-        Order.status.in_(invoice_statuses),
+    returned_total = (
+        select(func.coalesce(func.sum(SalesReturnLine.amount), 0))
+        .select_from(OrderItem)
+        .join(SalesReturnLine, SalesReturnLine.order_item_id == OrderItem.id)
+        .where(OrderItem.order_id == Order.id)
+        .correlate(Order)
+        .scalar_subquery()
+    )
+    query = (
+        select(Order, Customer.name, effective_due, cancellation_status, returned_total)
+        .outerjoin(Customer, Customer.id == Order.customer_id)
+        .where(Order.status.in_(invoice_statuses))
     )
     if _user.role != RoleEnum.ADMIN:
         query = query.where(or_(Order.user_id == _user.id, Order.cashier_collected_by_id == _user.id))
@@ -101,11 +111,13 @@ async def list_invoices(
         query = query.where(is_credit, effective_due.is_(None))
     rows = (await db.execute(query.order_by(Order.created_at.desc(), Order.id.desc()).limit(limit).offset(offset))).all()
     result = []
-    for order, customer_name, remaining, cancellation in rows:
+    for order, customer_name, remaining, cancellation, returned_total in rows:
         eff_status = OrderStatusEnum.EXCHANGE.value if (
             order.status == OrderStatusEnum.EXCHANGE.value or
             (order.notes and order.notes.startswith("Exchange for order"))
         ) else order.status
+        returned_dec = Decimal(str(returned_total or 0))
+        net_dec = max(Decimal("0"), Decimal(str(order.total_amount)) - returned_dec)
         result.append({
             "id": str(order.id),
             "cancellation_status": cancellation,
@@ -114,6 +126,8 @@ async def list_invoices(
             "customer_name": customer_name or "عميل نقدي",
             "status": eff_status,
             "total_amount": order.total_amount,
+            "returned_total": float(returned_dec),
+            "net_total": float(net_dec),
             "payment_method": order.payment_method,
             "cashier_collected": order.cashier_collected,
             "cashier_expected_amount": order.cashier_expected_amount,
@@ -482,7 +496,22 @@ async def get_order_quotation(
     names = dict((await db.execute(select(Product.id, Product.name_ar).where(Product.id.in_(product_ids)))).all()) if product_ids else {}
     unit_ids = {item["unit_id"] for item in order["items"]}
     units = dict((await db.execute(select(ProductUnit.id, ProductUnit.unit_name).where(ProductUnit.id.in_(unit_ids)))).all()) if unit_ids else {}
+    item_ids = [item["id"] for item in order["items"]]
+    returned_map = {
+        row[0]: (Decimal(str(row[1])), Decimal(str(row[2])))
+        for row in (await db.execute(select(
+            SalesReturnLine.order_item_id,
+            func.coalesce(func.sum(SalesReturnLine.quantity), 0),
+            func.coalesce(func.sum(SalesReturnLine.amount), 0),
+        ).where(SalesReturnLine.order_item_id.in_(item_ids)).group_by(SalesReturnLine.order_item_id))).all()
+    } if item_ids else {}
     for item in order["items"]:
         item["product_name"] = names.get(item["product_id"], "منتج غير متاح")
         item["unit_name"] = units.get(item["unit_id"], "")
+        returned_qty, returned_amt = returned_map.get(item["id"], (Decimal("0"), Decimal("0")))
+        item["returned_quantity"] = float(returned_qty)
+        item["returned_amount"] = float(returned_amt)
+    returned_total = sum((returned_amt for _, returned_amt in returned_map.values()), Decimal("0"))
+    order["returned_total"] = float(returned_total)
+    order["net_total"] = float(max(Decimal("0"), Decimal(str(order["total_amount"])) - returned_total))
     return order

@@ -11,7 +11,7 @@ import type { UserRole } from "@/utils/auth";
 
 const pages: Record<string, { title: string; roles: readonly UserRole[] }> = {
   "/audit": { title: "سجل التدقيق", roles: adminRoles },
-  "/cash-register": { title: "الصندوق النقدي", roles: salesRoles },
+  "/cash-register": { title: "الصندوق النقدي", roles: adminRoles },
   "/categories": { title: "التصنيفات والعلامات التجارية", roles: inventoryRoles },
   "/count-approvals": { title: "موافقات الجرد", roles: adminRoles },
   "/customers": { title: "العملاء", roles: salesRoles },

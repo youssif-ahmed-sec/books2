@@ -17,7 +17,7 @@ from schemas.returns import SalesReturnCreate
 from services.inventory_service import InventoryService
 from services.notification_service import notify_low_stock_crossing
 from services.order_service import OrderService
-from services.cash_register_service import open_shift
+from services.cash_register_service import resolve_cash_shift_id
 
 
 MONEY = Decimal("0.01")
@@ -420,7 +420,7 @@ class ReturnService:
         else:
             if (result.refund_amount or result.charge_amount) and not payload.settlement_confirmed:
                 raise ValueError("Confirm refund or collection through the chosen payment method before recording the return.")
-            shift_id = (await open_shift(db, user_id)).id if settlement_method == "Cash" and (result.refund_amount or result.charge_amount) else None
+            shift_id = await resolve_cash_shift_id(db, user_id) if settlement_method == "Cash" and (result.refund_amount or result.charge_amount) else None
             wallet_fee = ReturnService._wallet_fee(result.charge_amount, settlement_method)
             if exchange_order is not None and wallet_fee:
                 exchange_order.wallet_fee_amount = wallet_fee

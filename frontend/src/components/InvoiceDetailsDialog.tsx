@@ -18,7 +18,8 @@ type InvoiceDetail = {
   employee_name?: string | null; discount_amount: number; discount_percent?: number | null;
   shipping_cost: number; wallet_fee_amount: number; amount_received: number;
   next_due_date?: string | null;
-  items: { id: string; product_name: string; unit_name: string; quantity_requested: number; total_price: number }[];
+  returned_total?: number; net_total?: number;
+  items: { id: string; product_name: string; unit_name: string; quantity_requested: number; total_price: number; returned_quantity?: number; returned_amount?: number }[];
 };
 type InvoiceActivity = { remaining: number | null; events: { id: string; kind: string; at: string; amount: number; method: string; related_invoice: string | null }[] };
 
@@ -123,7 +124,7 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
           </dl>
           <div className="divide-y divide-current/10 border-y border-current/10">
             {detail.items.map(item => <div key={item.id} className="flex justify-between gap-3 py-3">
-              <div className="min-w-0"><p className="break-words font-medium">{item.product_name}</p><p className="app-muted">{item.quantity_requested} {item.unit_name}</p></div>
+              <div className="min-w-0"><p className="break-words font-medium">{item.product_name}</p><p className="app-muted">{item.quantity_requested} {item.unit_name}</p>{Number(item.returned_quantity || 0) > 0 && <p className="text-xs text-amber-300">مرتجع {item.returned_quantity} · المتبقي {Math.max(0, Number(item.quantity_requested) - Number(item.returned_quantity))}</p>}</div>
               <strong className="shrink-0">{money(item.total_price)}</strong>
             </div>)}
           </div>
@@ -132,7 +133,15 @@ export default function InvoiceDetailsDialog({ invoiceId, onClose, onCancellatio
             {Number(detail.shipping_cost) > 0 && <div className="flex justify-between gap-3"><dt className="app-muted">رسوم التوصيل</dt><dd>{money(detail.shipping_cost)}</dd></div>}
             {Number(detail.wallet_fee_amount) > 0 && <div className="flex justify-between gap-3"><dt className="app-muted">رسوم المحفظة</dt><dd>{money(detail.wallet_fee_amount)}</dd></div>}
           </dl>}
-          <div className="flex justify-between text-base font-bold"><span>الإجمالي</span><span>{money(detail.total_amount)}</span></div>
+          {Number(detail.returned_total || 0) > 0 ? (
+            <div className="space-y-2 border-b border-current/10 pb-4">
+              <div className="flex justify-between text-sm"><span className="app-muted">الإجمالي الأصلي</span><span>{money(detail.total_amount)}</span></div>
+              <div className="flex justify-between text-sm text-amber-300"><span>إجمالي المرتجع</span><span>−{money(Number(detail.returned_total || 0))}</span></div>
+              <div className="flex justify-between text-base font-bold"><span>الصافي بعد المرتجع</span><span>{money(detail.net_total ?? Math.max(0, Number(detail.total_amount) - Number(detail.returned_total || 0)))}</span></div>
+            </div>
+          ) : (
+            <div className="flex justify-between text-base font-bold"><span>الإجمالي</span><span>{money(detail.total_amount)}</span></div>
+          )}
           {detail.payment_method === "Deferred Payment" && <div className="space-y-2 border-t border-current/10 pt-4">
             <div className="flex justify-between gap-3"><span className="app-muted">المدفوع وقت البيع</span><strong>{money(detail.amount_received)}</strong></div>
             {activity && <div className="flex justify-between gap-3"><span className="app-muted">الرصيد الحالي للفاتورة</span><strong>{activity.remaining === null ? "رصيد قديم غير محدد" : money(activity.remaining)}</strong></div>}

@@ -1,11 +1,15 @@
 from decimal import Decimal
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
+from asyncpg.exceptions import UniqueViolationError
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import event, select, text
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.pool import StaticPool
@@ -18,6 +22,9 @@ from models.inventory import TransactionTypeEnum
 from models.financial import CashShift
 from api.v1.reports import get_inventory_report, get_sales_report
 from api.v1.product_approvals import RequestInput, approve_request, cancel_request, request_change
+from api.v1.products import router as products_router
+from core.dependencies import get_current_user
+from database import get_db
 from models.product_approval import ProductApproval
 from models.notification import Notification
 from schemas.order import OrderCreate, OrderDraftCreate, OrderStatusUpdate, OrderPreparation
@@ -75,7 +82,7 @@ async def test_barcodes_cannot_be_reused_by_a_different_product(monkeypatch):
                 sku="THIRD", name_ar="ثالث", base_unit="قطعة", barcode="UNIT-A", **catalog,
             ), user_id)
         await db.rollback()
-        with pytest.raises(ValueError, match="Duplicate barcode"):
+        with pytest.raises(ValueError, match="BOX-A.*مستخدم بالفعل"):
             await ProductService.create_product(db, ProductCreate(
                 sku="THIRD", name_ar="ثالث", base_unit="قطعة", **catalog,
                 units=[{"unit_name": "قطعة", "conversion_factor": 1, "barcode": "BOX-A"}],
@@ -84,7 +91,7 @@ async def test_barcodes_cannot_be_reused_by_a_different_product(monkeypatch):
         with pytest.raises(ValueError, match="Duplicate barcode"):
             await ProductService.update_product(db, second["id"], ProductUpdate(barcode="UNIT-A"), user_id)
         await db.rollback()
-        with pytest.raises(ValueError, match="Duplicate barcode"):
+        with pytest.raises(ValueError, match="BOX-A.*مستخدم بالفعل"):
             await ProductService.update_product(db, second["id"], ProductUpdate(
                 units=[{"unit_name": "قطعة", "conversion_factor": 1, "barcode": "BOX-A"}],
             ), user_id)
@@ -97,6 +104,96 @@ async def test_barcodes_cannot_be_reused_by_a_different_product(monkeypatch):
         ), user_id)
         assert same_owner["units"][0]["barcode"] == same_owner["barcode"]
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_edit_rejects_a_unit_barcode_reserved_by_the_same_product():
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+    async with engine.begin() as connection:
+        tables = [table for table in Base.metadata.sorted_tables if table.name in {
+            "users", "audit_logs", "categories", "subcategories", "brands", "suppliers", "products",
+            "product_units", "product_prices", "product_supplier_links", "product_supplier_prices",
+            "product_bundle_components", "warehouses", "inventory_balances", "purchase_orders",
+        }]
+        await connection.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
+
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    manager = User(id=uuid4(), role=RoleEnum.ADMIN)
+    async with sessions() as db:
+        db.add(manager)
+        catalog = await seed_product_catalog(db)
+        product = await ProductService.create_product(db, ProductCreate(
+            sku="BARCODE-TEST", name_ar="اختبار الباركود", base_unit="قطعة", **catalog,
+            units=[{"unit_name": "قطعة", "conversion_factor": 1, "barcode": "6221133399999"}],
+        ), manager.id)
+
+    async def test_db():
+        async with sessions() as db:
+            yield db
+
+    app = FastAPI()
+    app.include_router(products_router)
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_current_user] = lambda: manager
+    url = f"/products/{product['id']}"
+    payload = {"name_en": "Edited", "units": [
+        {"unit_name": "باكو", "conversion_factor": 10, "barcode": "6221133399999"},
+    ]}
+
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as client:
+        cashier = User(id=uuid4(), role=RoleEnum.CASHIER_ORDERS)
+        app.dependency_overrides[get_current_user] = lambda: cashier
+        response = await client.put(url, json=payload)
+        assert response.status_code == 403, response.text
+        app.dependency_overrides[get_current_user] = lambda: manager
+
+        response = await client.put(url, json=payload)
+        assert response.status_code == 400, response.text
+        assert "6221133399999" in response.json()["detail"]
+
+        async with sessions() as db:
+            original = await db.get(Product, product["id"])
+            units = (await db.execute(select(ProductUnit).where(ProductUnit.product_id == product["id"]))).scalars().all()
+            assert original.name_en == ""
+            assert [(unit.id, unit.is_deleted) for unit in units] == [(product["units"][0]["id"], False)]
+            units[0].is_deleted = True
+            await db.commit()
+
+        response = await client.put(url, json=payload)
+        assert response.status_code == 400, response.text
+        assert "6221133399999" in response.json()["detail"]
+
+        payload["units"][0]["barcode"] = "PACK-NEW"
+        duplicate_unit = {"unit_name": "علبة", "conversion_factor": 20, "barcode": " PACK-NEW "}
+        response = await client.put(url, json={**payload, "units": [*payload["units"], duplicate_unit]})
+        assert response.status_code == 400, response.text
+        assert "PACK-NEW" in response.json()["detail"]
+
+        response = await client.put(url, json=payload)
+        assert response.status_code == 200, response.text
+        assert [unit["barcode"] for unit in response.json()["units"]] == ["PACK-NEW"]
+
+    await engine.dispose()
+
+
+@pytest.mark.parametrize("constraint", ["product_units_barcode_key", "unrelated_unique_constraint"])
+async def test_only_the_unit_barcode_constraint_is_translated_at_flush(constraint):
+    postgres_error = UniqueViolationError()
+    postgres_error.constraint_name = constraint
+    driver_error = Exception()
+    driver_error.__cause__ = postgres_error
+    integrity_error = IntegrityError("INSERT INTO product_units", {}, driver_error)
+    db = AsyncMock()
+    db.flush.side_effect = integrity_error
+    unit = ProductUnit(unit_name="باكو", barcode="PACK-TEST")
+
+    if constraint == "product_units_barcode_key":
+        with pytest.raises(ValueError, match="PACK-TEST.*باكو.*مستخدم بالفعل"):
+            await ProductService.flush_unit(db, unit)
+    else:
+        with pytest.raises(IntegrityError) as raised:
+            await ProductService.flush_unit(db, unit)
+        assert raised.value is integrity_error
 
 
 @pytest.mark.asyncio

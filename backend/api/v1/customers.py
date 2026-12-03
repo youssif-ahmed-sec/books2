@@ -23,7 +23,7 @@ from models.product import PriceLevelEnum
 from models.order import Order, CustomerDebtAllocation
 from schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse, CreditLimitUpdate, InteractionCreate, InteractionResponse
 from schemas.payment import CustomerPaymentCreate, PaymentResponse
-from services.cash_register_service import open_shift
+from services.cash_register_service import resolve_cash_shift_id
 from services.customer_phone import lock_customer_phone
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
@@ -262,7 +262,7 @@ async def collect_customer_payment(
         raise HTTPException(status_code=422, detail="لا توجد فاتورة مسددة جزئيًا تحتاج موعدًا جديدًا")
     customer.balance = Decimal(str(customer.balance)) - amount
     try:
-        shift_id = (await open_shift(db, current_user.id)).id if payment_in.method == "Cash" else None
+        shift_id = await resolve_cash_shift_id(db, current_user.id) if payment_in.method == "Cash" else None
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
     payment = Payment(

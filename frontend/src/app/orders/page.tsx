@@ -18,7 +18,7 @@ import { emptyBarcodeScanCapture, englishBarcodeFromArabicLayout, englishBarcode
 import { toast } from "react-toastify";
 import { useHydrated } from "@/lib/useHydrated";
 
-type Invoice = { id: string; public_number: number; customer_name: string; status: string; cancellation_status?: "PENDING" | "AWAITING_SETTLEMENT" | "APPROVED" | null; total_amount: number; payment_method: string; payment_status: "paid" | "due" | "untracked"; cashier_collected?: boolean | null; cashier_expected_amount?: number | null; deferred_remaining?: number | null; created_at: string };
+type Invoice = { id: string; public_number: number; customer_name: string; status: string; cancellation_status?: "PENDING" | "AWAITING_SETTLEMENT" | "APPROVED" | null; total_amount: number; returned_total?: number; net_total?: number; payment_method: string; payment_status: "paid" | "due" | "untracked"; cashier_collected?: boolean | null; cashier_expected_amount?: number | null; deferred_remaining?: number | null; created_at: string };
 type InvoiceFilters = { dateFrom: string; dateTo: string; status: string; paymentMethod: string; paymentStatus: string };
 
 const PAGE_SIZE = 50;
@@ -341,9 +341,9 @@ export default function OrdersPage() {
                 <td className="max-w-40 truncate px-4 py-3 text-center">{invoice.customer_name}</td>
                 <td className="whitespace-nowrap px-4 py-3 app-muted">{date(invoice.created_at)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{paymentMethodLabels[invoice.payment_method] || invoice.payment_method}</td>
-                <td className="whitespace-nowrap px-4 py-3 font-semibold">{money(invoice.total_amount)}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-semibold">{money(invoice.total_amount)}{Number(invoice.returned_total || 0) > 0 && <span className="app-muted block text-xs font-normal">الصافي · {money(invoice.net_total ?? Math.max(0, Number(invoice.total_amount) - Number(invoice.returned_total || 0)))}</span>}</td>
                 <td className="whitespace-nowrap px-4 py-3"><span className={isCollected(invoice) ? "app-invoice-collected font-semibold" : undefined}>{invoicePaymentLabel(invoice)}</span>{invoice.payment_method === "Deferred Payment" && invoice.cashier_collected != null && invoice.cashier_expected_amount != null && <span className="app-muted block text-xs">المبلغ الحالي · {money(invoice.cashier_expected_amount)}</span>}{invoice.payment_status === "due" && invoice.cashier_collected != null && <span className="app-muted block text-xs">عليها باقي · {money(invoice.deferred_remaining ?? 0)}</span>}</td>
-                <td className="whitespace-nowrap px-4 py-3 font-medium">{orderStatusLabels[invoice.status] || invoice.status}{invoice.cancellation_status && <span className="ms-2 text-xs text-amber-300">{invoice.cancellation_status === "APPROVED" ? "إلغاء مكتمل" : invoice.cancellation_status === "AWAITING_SETTLEMENT" ? "بانتظار تأكيد التسوية" : "طلب إلغاء معلق"}</span>}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-medium">{orderStatusLabels[invoice.status] || invoice.status}{Number(invoice.returned_total || 0) > 0 && invoice.status !== "Returned" && <span className="ms-2 text-xs text-amber-300">مرتجع جزئي</span>}{invoice.cancellation_status && <span className="ms-2 text-xs text-amber-300">{invoice.cancellation_status === "APPROVED" ? "إلغاء مكتمل" : invoice.cancellation_status === "AWAITING_SETTLEMENT" ? "بانتظار تأكيد التسوية" : "طلب إلغاء معلق"}</span>}</td>
                 <td className="whitespace-nowrap px-4 py-3"><button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => openInvoice(invoice.id)}>التفاصيل</button></td>
               </tr>)}
             </tbody>
@@ -353,8 +353,8 @@ export default function OrdersPage() {
           {invoices.map(invoice => <div key={invoice.id} data-search-id={invoice.id} className="flex items-center justify-between gap-3 p-4 text-sm">
             <div className="min-w-0 space-y-1"><p className="font-semibold">فاتورة {invoice.public_number}</p>
               <p className="truncate">{invoice.customer_name}</p>
-              <p className="app-muted">{date(invoice.created_at)} · {paymentMethodLabels[invoice.payment_method] || invoice.payment_method} · <span className={isCollected(invoice) ? "app-invoice-collected font-semibold" : undefined}>{invoicePaymentLabel(invoice)}</span>{invoice.payment_method === "Deferred Payment" && invoice.cashier_collected != null && invoice.cashier_expected_amount != null && ` · المبلغ الحالي ${money(invoice.cashier_expected_amount)}`}{invoice.payment_status === "due" && invoice.cashier_collected != null && ` · عليها باقي ${money(invoice.deferred_remaining ?? 0)}`} · {orderStatusLabels[invoice.status] || invoice.status}</p></div>
-            <div className="shrink-0 text-left"><p className="font-semibold">{money(invoice.total_amount)}</p>
+              <p className="app-muted">{date(invoice.created_at)} · {paymentMethodLabels[invoice.payment_method] || invoice.payment_method} · <span className={isCollected(invoice) ? "app-invoice-collected font-semibold" : undefined}>{invoicePaymentLabel(invoice)}</span>{invoice.payment_method === "Deferred Payment" && invoice.cashier_collected != null && invoice.cashier_expected_amount != null && ` · المبلغ الحالي ${money(invoice.cashier_expected_amount)}`}{invoice.payment_status === "due" && invoice.cashier_collected != null && ` · عليها باقي ${money(invoice.deferred_remaining ?? 0)}`} · {orderStatusLabels[invoice.status] || invoice.status}{Number(invoice.returned_total || 0) > 0 && invoice.status !== "Returned" ? " · مرتجع جزئي" : ""}</p></div>
+            <div className="shrink-0 text-left"><p className="font-semibold">{money(invoice.total_amount)}</p>{Number(invoice.returned_total || 0) > 0 && <p className="app-muted text-xs">الصافي · {money(invoice.net_total ?? Math.max(0, Number(invoice.total_amount) - Number(invoice.returned_total || 0)))}</p>}
               <button type="button" className="mt-2 text-primary" onClick={() => openInvoice(invoice.id)}>التفاصيل</button></div>
           </div>)}
         </div>
